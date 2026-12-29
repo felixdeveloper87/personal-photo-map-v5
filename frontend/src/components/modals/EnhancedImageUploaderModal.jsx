@@ -4,6 +4,8 @@ import {
   Box,
   Collapse,
   HStack,
+  Flex,
+  Spinner,
   Icon,
   Image,
   NumberDecrementStepper,
@@ -18,60 +20,31 @@ import {
   useToast,
 } from '@chakra-ui/react';
 import {
-  HiCalendarDays,
   HiCheckCircle,
   HiChevronDown,
   HiCloudArrowUp,
   HiMapPin,
   HiPhoto,
-  HiSparkles,
   HiXCircle,
 } from 'react-icons/hi2';
+import PropTypes from 'prop-types';
+import countries from 'i18n-iso-countries';
+import EnhancedFlag from '../features/CountryDetails/EnhancedFlag';
 import BaseModal from './BaseModal';
 import ModalButton from './ModalButton';
-import { Chip, ModalActions, ModalNotice, ModalSection, Panel, Segmented, ToneBadge, ToneProgress } from './ModalKit';
+import { ModalNotice, ToneProgress } from './ModalKit';
 import { CountriesContext } from '../../context/CountriesContext';
 import { buildApiUrl } from '../../utils/apiConfig';
 import { extractPhotoMetadata as extractMetadata } from '../../utils/photoMetadataExtractor';
-import { color, font, radius, tones, type } from '../../design/tokens';
+import { color, font, tones } from '../../design/tokens';
 
 const CURRENT_YEAR = new Date().getFullYear();
 const RECENT_YEARS = Array.from({ length: 16 }, (_, i) => CURRENT_YEAR - i);
 const MIN_YEAR = 1900;
 const MAX_FILES = 20;
 
-/** Numbered step marker + title. */
-const Step = ({ index, title, children }) => (
-  <Box>
-    <HStack spacing={3} mb={3}>
-      <Box
-        display="inline-flex"
-        alignItems="center"
-        justifyContent="center"
-        w="26px"
-        h="26px"
-        borderRadius="full"
-        border="1px solid"
-        borderColor={color.primarySoftBorder}
-        bg={color.primarySoftBg}
-        color={color.primary}
-        fontFamily={font.mono}
-        fontSize="12px"
-        fontWeight="700"
-        flexShrink={0}
-      >
-        {index}
-      </Box>
-      <Text fontSize="md" fontWeight="700" color={color.text}>
-        {title}
-      </Text>
-    </HStack>
-    {children}
-  </Box>
-);
-
 const EnhancedImageUploaderModal = ({ isOpen, onClose, onUploadSuccess, countryId }) => {
-  const toast = useToast();
+  const toast = useToast({ position: 'top' });
   const { refreshCountriesWithPhotos } = useContext(CountriesContext);
   const { isOpen: isAutoDetailsOpen, onToggle: onAutoDetailsToggle } = useDisclosure();
   const fileInputRef = useRef(null);
@@ -453,14 +426,19 @@ const EnhancedImageUploaderModal = ({ isOpen, onClose, onUploadSuccess, countryI
     return `Upload ${selectedFiles.length} photo${selectedFiles.length > 1 ? 's' : ''}`;
   })();
 
+  const code = countryId?.toUpperCase();
+  const country = code && (countries.getName(code, 'en') || code);
+
   const footer = (
-    <VStack spacing={3} w="full" align="stretch">
-      <HStack spacing={2} color={color.textMuted} justify={{ base: 'center', sm: 'flex-start' }}>
-        <Icon as={HiCalendarDays} boxSize={3.5} />
-        <Text fontSize="xs">{uploadSummaryText}</Text>
-      </HStack>
-      <ModalActions>
-        <ModalButton variant="secondary" onClick={handleClose} isDisabled={isUploading}>
+    <Flex w="full" align="center" wrap="wrap" gap={3} justify="flex-end">
+      {hasFiles && (
+        <Text fontSize="xs" color={color.textSoft} flex={{ base: '1 0 100%', md: '1 1 170px' }}
+          textAlign={{ base: 'center', md: 'left' }}>
+          {uploadSummaryText}
+        </Text>
+      )}
+      <HStack spacing={2} w={{ base: 'full', sm: 'auto' }}>
+        <ModalButton variant="ghost" onClick={handleClose} isDisabled={isUploading} px={3}>
           Cancel
         </ModalButton>
         <ModalButton
@@ -469,28 +447,30 @@ const EnhancedImageUploaderModal = ({ isOpen, onClose, onUploadSuccess, countryI
           isLoading={isUploading}
           loadingText={uploadLabel}
           leftIcon={<HiCloudArrowUp />}
+          flex={{ base: 1, sm: 'none' }}
+          px={{ base: 3, sm: 5 }}
           isDisabled={!hasFiles || !countryId || (yearStrategy === 'manual' && !effectiveManualYear)}
         >
           {uploadLabel}
         </ModalButton>
-      </ModalActions>
-    </VStack>
+      </HStack>
+    </Flex>
   );
 
   return (
     <BaseModal
       isOpen={isOpen}
       onClose={handleClose}
-      eyebrow="Add to your map"
+      eyebrow={country || 'Add to your map'}
       title="Upload photos"
-      icon={HiCloudArrowUp}
-      size={{ base: 'full', sm: 'xl', lg: '2xl' }}
+      headerMark={code && <Box flexShrink={0} w="64px" h="40px"><EnhancedFlag countryCode={code} balanced /></Box>}
+      size={{ base: 'full', sm: 'xl', md: '2xl' }}
+      bodyProps={{ px: { base: 4, sm: 6 }, pt: hasFiles ? 0 : 5 }}
       closeOnOverlayClick={!isUploading}
       footer={footer}
     >
-      <VStack spacing={7} align="stretch">
-        {/* STEP 1 – Files */}
-        <Step index={1} title="Choose your photos">
+      <VStack spacing={5} align="stretch">
+        <Box>
           <input
             ref={fileInputRef}
             type="file"
@@ -500,25 +480,24 @@ const EnhancedImageUploaderModal = ({ isOpen, onClose, onUploadSuccess, countryI
             style={{ display: 'none' }}
             id="photo-upload"
           />
-          <Box
+          <Flex
             as="label"
             htmlFor="photo-upload"
-            display="flex"
-            flexDirection="column"
-            alignItems="center"
-            justifyContent="center"
+            direction={hasFiles ? 'row' : 'column'}
+            align="center"
+            justify={hasFiles ? 'space-between' : 'center'}
             gap={2}
-            minH={hasFiles ? '96px' : '168px'}
-            px={4}
-            py={5}
-            borderRadius={radius.lg}
-            border="1.5px dashed"
+            minH={hasFiles ? '60px' : { base: '168px', md: '200px' }}
+            px={hasFiles ? 0 : 4}
+            py={hasFiles ? 2 : 5}
+            borderRadius={hasFiles ? 0 : '10px'}
+            border={hasFiles ? 'none' : '1px dashed'}
             borderColor={isDragging ? color.primary : color.hairlineMid}
-            bg={isDragging ? color.primarySoftBg : 'rgba(236,231,220,0.02)'}
+            bg={isDragging ? color.primarySoftBg : hasFiles ? 'transparent' : color.surfaceSubtle}
             cursor={isLoading || isUploading ? 'progress' : 'pointer'}
-            textAlign="center"
-            transition="all .2s ease"
-            _hover={{ borderColor: color.primarySoftBorder, bg: color.primarySoftBg }}
+            textAlign={hasFiles ? 'left' : 'center'}
+            transition="background .2s ease, border-color .2s ease"
+            _hover={{ borderColor: color.primary, bg: hasFiles ? color.surfaceHover : color.primarySoftBg }}
             onDragOver={(e) => {
               e.preventDefault();
               setIsDragging(true);
@@ -534,211 +513,163 @@ const EnhancedImageUploaderModal = ({ isOpen, onClose, onUploadSuccess, countryI
             }}
             _focusVisible={{ outline: 'none', boxShadow: `0 0 0 3px ${color.focusRing}` }}
           >
-            <Box
-              display="inline-flex"
-              p={hasFiles ? 2 : 3}
-              borderRadius="full"
-              bg={color.primarySoftBg}
-              border="1px solid"
-              borderColor={color.primarySoftBorder}
-              color={color.primary}
-            >
-              <Icon as={isLoading ? HiSparkles : HiCloudArrowUp} boxSize={hasFiles ? 5 : 6} />
-            </Box>
-            <Text fontSize="sm" fontWeight="600" color={color.text}>
-              {isLoading && !isUploading
-                ? 'Reading photo details…'
-                : hasFiles
-                ? `${selectedFiles.length} photo${selectedFiles.length > 1 ? 's' : ''} selected · choose again`
-                : 'Drop photos here or click to browse'}
-            </Text>
-            {!hasFiles && (
-              <Text fontSize="xs" color={color.textMuted}>
-                Up to {MAX_FILES} photos at once · 3–5 per batch uploads fastest
-              </Text>
+            {isLoading && !isUploading ? (
+              <HStack color={color.textSoft} fontSize="sm" role="status">
+                <Spinner size="sm" color={color.primary} /><Text>Reading photo details…</Text>
+              </HStack>
+            ) : hasFiles ? (
+              <>
+                <Text fontSize="sm" color={color.text}>
+                  {selectedFiles.length} {selectedFiles.length === 1 ? 'photo' : 'photos'}
+                  <Text as="span" color={color.textSoft}> · {formatFileSize(totalFileSize)}</Text>
+                </Text>
+                <Text color={color.primary} fontSize="sm" fontWeight={500}>Choose again</Text>
+              </>
+            ) : (
+              <>
+                <Icon as={HiPhoto} boxSize={8} color={color.primary} aria-hidden="true" mb={1} />
+                <Text fontFamily={font.display} color={color.text} fontSize="1.8rem" lineHeight="1.1">
+                  {isDragging ? 'Drop photos here' : 'Choose photos'}
+                </Text>
+                <Text color={color.textSoft} fontSize="sm">
+                  <Text as="span" display={{ base: 'none', sm: 'inline' }}>Drag and drop or </Text>
+                  <Text as="span" color={color.primary} textDecoration="underline" textUnderlineOffset="3px">
+                    <Text as="span" display={{ base: 'inline', sm: 'none' }}>Browse your library</Text>
+                    <Text as="span" display={{ base: 'none', sm: 'inline' }}>browse files</Text>
+                  </Text>
+                </Text>
+                <Text fontSize="xs" color={color.textSoft}>Up to {MAX_FILES} photos at once</Text>
+              </>
             )}
-          </Box>
-        </Step>
+          </Flex>
 
-        {/* Selected previews */}
-        {hasFiles && (
-          <ModalSection
-            title={`Selected · ${selectedFiles.length}`}
-            action={
-              <Text {...type.label} color={color.textMuted}>
-                {formatFileSize(totalFileSize)}
-              </Text>
-            }
-          >
-            <SimpleGrid columns={{ base: 3, sm: 4, md: 5 }} spacing={2.5} maxH="300px" overflowY="auto" pr={1}>
+          {hasFiles && (
+            <SimpleGrid columns={{ base: 3, sm: 4, md: 5 }} spacing={3} maxH="min(34dvh, 300px)" overflowY="auto">
               {selectedFiles.map((file, idx) => {
                 const meta = photoMetadata[file.name];
                 const progress = fileProgress[file.name];
                 return (
-                  <Box key={`${file.name}-${idx}`} position="relative" borderRadius={radius.md} overflow="hidden" border="1px solid" borderColor={color.hairline} bg={color.surfaceSubtle}>
-                    <Image src={previews[idx]} alt={file.name} w="full" h="84px" objectFit="cover" />
-                    <HStack position="absolute" top={1.5} left={1.5} spacing={1}>
-                      {meta?.year && (
-                        <Box px={1.5} py={0.5} borderRadius="6px" bg="rgba(5,7,11,0.78)" color={color.text} {...type.label} fontSize="9px">
-                          {meta.year}
-                        </Box>
+                  <Box key={file.name + '-' + idx} minW={0}>
+                    <Box position="relative" bg={color.surfaceSubtle} borderRadius="6px" overflow="hidden">
+                      <Image src={previews[idx]} alt={file.name} w="full" aspectRatio={1} objectFit="cover" />
+                      {(meta?.year || meta?.hasGPS) && (
+                        <HStack position="absolute" bottom={1} left={1} spacing={1} bg="rgba(8,10,15,.78)"
+                          px={1.5} py={0.5} borderRadius="4px" color={color.text} fontSize="11px" fontFamily={font.mono}>
+                          {meta.year && <Text>{meta.year}</Text>}
+                          {meta.hasGPS && <Icon as={HiMapPin} aria-label="GPS" boxSize={3} />}
+                        </HStack>
                       )}
-                      {meta?.hasGPS && (
-                        <Box px={1} py={0.5} borderRadius="6px" bg="rgba(5,7,11,0.78)" color={tones.teal.fg} display="inline-flex">
-                          <Icon as={HiMapPin} boxSize={2.5} />
-                        </Box>
-                      )}
-                    </HStack>
-                    <Box px={2} py={1.5}>
-                      <Text fontSize="10px" color={color.textSoft} noOfLines={1}>
-                        {file.name}
-                      </Text>
-                      {isUploading && progress !== undefined && <ToneProgress value={progress} h="3px" mt={1.5} />}
                     </Box>
+                    <Text mt={1} fontSize="xs" color={color.textSoft} noOfLines={1} title={file.name}>{file.name}</Text>
+                    {isUploading && progress !== undefined && <ToneProgress value={progress} h="3px" mt={1} />}
                   </Box>
                 );
               })}
             </SimpleGrid>
-          </ModalSection>
-        )}
+          )}
+        </Box>
 
-        {/* Upload results */}
         {uploadResults.length > 0 && (
-          <ModalSection title="Upload results">
-            <VStack spacing={1.5} align="stretch" maxH="200px" overflowY="auto">
-              {uploadResults.map((result, index) => {
-                const ok = result.status === 'success';
-                return (
-                  <HStack
-                    key={`${result.fileName}-${index}`}
-                    justify="space-between"
-                    px={3}
-                    py={2}
-                    borderRadius={radius.md}
-                    bg={ok ? tones.success.softer : tones.danger.softer}
-                    border="1px solid"
-                    borderColor={ok ? tones.success.border : tones.danger.border}
-                  >
-                    <Text fontSize="sm" color={color.text} noOfLines={1}>
-                      {result.fileName}
-                    </Text>
-                    <ToneBadge tone={ok ? 'success' : 'danger'} icon={ok ? HiCheckCircle : HiXCircle}>
-                      {ok ? 'Uploaded' : 'Failed'}
-                    </ToneBadge>
+          <Box maxH="200px" overflowY="auto">
+            <Text as="h3" fontFamily={font.display} fontSize="xl" mb={2}>Upload results</Text>
+            {uploadResults.map((result, index) => {
+              const ok = result.status === 'success';
+              return (
+                <HStack key={result.fileName + '-' + index} justify="space-between" py={2}
+                  borderTop="1px solid" borderColor={color.hairline}>
+                  <Text fontSize="sm" color={color.text} noOfLines={1}>{result.fileName}</Text>
+                  <HStack color={ok ? tones.success.fg : tones.danger.fg} flexShrink={0} spacing={1} fontSize="sm">
+                    <Icon as={ok ? HiCheckCircle : HiXCircle} />
+                    <Text>{ok ? 'Uploaded' : 'Failed'}</Text>
                   </HStack>
-                );
-              })}
-            </VStack>
-          </ModalSection>
+                </HStack>
+              );
+            })}
+          </Box>
         )}
 
-        {/* STEP 2 – Year strategy */}
-        {hasFiles && (
-          <Step index={2} title="Which year are these from?">
-            <Segmented
-              value={yearStrategy}
-              onChange={setYearStrategy}
-              options={[
-                { value: 'auto', label: 'Auto-detect', icon: HiSparkles },
-                { value: 'manual', label: 'Set year', icon: HiCalendarDays },
-              ]}
-            />
-            <Text fontSize="xs" color={color.textMuted} mt={2.5}>
-              {yearStrategy === 'auto'
-                ? 'We read each photo’s EXIF date (or file date). Multiple years are uploaded as separate groups.'
-                : 'Apply a single year to all selected photos.'}
-            </Text>
+        {hasFiles ? (
+          <Box borderTop="1px solid" borderColor={color.hairlineMid}>
+            <Flex align="center" justify="space-between" wrap="wrap" gap={2} borderBottom="1px solid" borderColor={color.hairline}>
+              <Text as="h3" fontFamily={font.display} fontSize="xl" color={color.text}>Year</Text>
+              <HStack spacing={4} role="group" aria-label="Photo year">
+                {['auto', 'manual'].map(strategy => {
+                  const active = yearStrategy === strategy;
+                  return (
+                    <Box key={strategy} as="button" type="button" aria-pressed={active} onClick={() => setYearStrategy(strategy)}
+                      minH="48px" fontSize="sm" fontWeight={500} borderBottom="2px solid"
+                      borderColor={active ? color.primary : 'transparent'} color={active ? color.primary : color.textSoft}
+                      _hover={{ color: color.text }}>
+                      {strategy === 'auto' ? 'Auto-detect' : 'Set year'}
+                    </Box>
+                  );
+                })}
+              </HStack>
+            </Flex>
 
             {yearStrategy === 'auto' && (
-              <Panel mt={4} p={0}>
-                <HStack
-                  as="button"
-                  type="button"
-                  w="full"
-                  justify="space-between"
-                  px={4}
-                  py={3}
-                  onClick={onAutoDetailsToggle}
-                  aria-expanded={isAutoDetailsOpen}
-                  color={color.text}
-                >
-                  <HStack spacing={2.5}>
-                    <Text fontSize="sm" fontWeight="600">
-                      {hasMultipleYears ? `${uniqueYears.length} years found` : `Year ${detectedYears[0] ?? CURRENT_YEAR}`}
-                    </Text>
-                    {hasMultipleYears && <ToneBadge tone="brand">Grouped</ToneBadge>}
-                  </HStack>
-                  <Icon as={HiChevronDown} transform={isAutoDetailsOpen ? 'rotate(180deg)' : 'none'} transition="transform .2s ease" color={color.textMuted} />
+              <Box>
+                <HStack as="button" type="button" w="full" justify="space-between" py={3} onClick={onAutoDetailsToggle}
+                  aria-expanded={isAutoDetailsOpen} color={color.text}>
+                  <Text fontSize="sm" fontWeight={500}>
+                    {hasMultipleYears ? uniqueYears.length + ' years found' : 'Year ' + (detectedYears[0] ?? CURRENT_YEAR)}
+                  </Text>
+                  <Icon as={HiChevronDown} transform={isAutoDetailsOpen ? 'rotate(180deg)' : 'none'} color={color.primary} />
                 </HStack>
                 <Collapse in={isAutoDetailsOpen} animateOpacity>
-                  <VStack align="stretch" spacing={2} px={4} pb={4} fontSize="sm" color={color.textSoft}>
-                    <Text>
-                      Most common year: <strong>{mostCommonYear ?? 'N/A'}</strong>
-                    </Text>
-                    {hasMultipleYears && (
-                      <HStack spacing={2} flexWrap="wrap">
-                        {Object.entries(groupedFilesByYear)
-                          .sort((a, b) => b[0] - a[0])
-                          .map(([y, files]) => (
-                            <ToneBadge key={y} tone="neutral">
-                              {y} · {files.length}
-                            </ToneBadge>
-                          ))}
-                      </HStack>
-                    )}
-                  </VStack>
+                  <Box fontSize="sm" pb={3} color={color.textSoft}>
+                    <Text mb={2}>Most common year · {mostCommonYear ?? 'N/A'}</Text>
+                    {hasMultipleYears && Object.entries(groupedFilesByYear)
+                      .sort((a, b) => b[0] - a[0])
+                      .map(([y, files]) => (
+                        <Flex key={y} justify="space-between" py={2} borderTop="1px solid" borderColor={color.hairline}>
+                          <Text color={color.text}>{y}</Text>
+                          <Text>{files.length} {files.length === 1 ? 'photo' : 'photos'}</Text>
+                        </Flex>
+                      ))}
+                  </Box>
                 </Collapse>
-              </Panel>
+                <Text fontSize="sm" color={color.textSoft}>
+                  Photos are grouped by year using the date taken or the file date.
+                </Text>
+              </Box>
             )}
 
             {yearStrategy === 'manual' && (
-              <Panel mt={4}>
-                <VStack align="stretch" spacing={4}>
-                  <Box>
-                    <Text {...type.label} color={color.textMuted} mb={2.5}>
-                      Quick picks
-                    </Text>
-                    <SimpleGrid columns={{ base: 4, sm: 6, md: 8 }} spacing={2}>
-                      {quickPickYears.map((y) => (
-                        <Chip key={y} isActive={effectiveManualYear === y} onClick={() => setManualYear(String(y))} px={2}>
-                          {y}
-                        </Chip>
-                      ))}
-                    </SimpleGrid>
-                  </Box>
-
-                  <Box>
-                    <Text {...type.label} color={color.textMuted} mb={2}>
-                      Or type a year
-                    </Text>
-                    <NumberInput
-                      min={MIN_YEAR}
-                      max={CURRENT_YEAR}
-                      value={manualYear}
-                      onChange={(_, num) => setManualYear(Number.isNaN(num) ? '' : String(num))}
-                      clampValueOnBlur
-                      keepWithinRange
-                    >
-                      <NumberInputField placeholder={`e.g. ${CURRENT_YEAR}`} fontFamily={font.mono} />
-                      <NumberInputStepper>
-                        <NumberIncrementStepper />
-                        <NumberDecrementStepper />
-                      </NumberInputStepper>
-                    </NumberInput>
-                    <Text fontSize="xs" color={color.textMuted} mt={1.5}>
-                      Allowed range: {MIN_YEAR}–{CURRENT_YEAR}
-                    </Text>
-                  </Box>
-
-                  {!effectiveManualYear && (
-                    <ModalNotice tone="warning">
-                      Choose a year between {MIN_YEAR} and {CURRENT_YEAR}.
-                    </ModalNotice>
-                  )}
-                </VStack>
-              </Panel>
+              <VStack align="stretch" spacing={3} pt={4}>
+                <Text fontSize="sm" color={color.textSoft}>Choose or type one year for all selected photos.</Text>
+                <SimpleGrid columns={{ base: 4, md: 8 }} gap={1}>
+                  {quickPickYears.map(y => (
+                    <Box as="button" type="button" key={y} aria-pressed={effectiveManualYear === y}
+                      onClick={() => setManualYear(String(y))} minH="40px" fontSize="sm" borderRadius="6px"
+                      fontVariantNumeric="tabular-nums" color={effectiveManualYear === y ? color.primary : color.text}
+                      bg={effectiveManualYear === y ? color.primarySoftBg : 'transparent'}
+                      _hover={{ bg: color.surfaceHover }}>
+                      {y}
+                    </Box>
+                  ))}
+                </SimpleGrid>
+                <Flex gap={3} wrap="wrap" align="center">
+                  <NumberInput maxW="140px" min={MIN_YEAR} max={CURRENT_YEAR} value={manualYear}
+                    onChange={(_, num) => setManualYear(Number.isNaN(num) ? '' : String(num))}
+                    clampValueOnBlur keepWithinRange>
+                    <NumberInputField aria-label="Year for all photos" placeholder={'e.g. ' + CURRENT_YEAR} fontFamily={font.mono} />
+                    <NumberInputStepper>
+                      <NumberIncrementStepper />
+                      <NumberDecrementStepper />
+                    </NumberInputStepper>
+                  </NumberInput>
+                  <Text fontSize="sm" color={effectiveManualYear ? color.textSoft : color.primary}>
+                    {MIN_YEAR}–{CURRENT_YEAR}
+                  </Text>
+                </Flex>
+              </VStack>
             )}
-          </Step>
+          </Box>
+        ) : (
+          <Text fontSize="sm" color={color.textSoft} lineHeight="1.6">
+            Photos are grouped by date. You can also set one year for the whole selection.
+          </Text>
         )}
 
         {hasFiles && !countryId && (
@@ -747,16 +678,16 @@ const EnhancedImageUploaderModal = ({ isOpen, onClose, onUploadSuccess, countryI
           </ModalNotice>
         )}
 
-        {/* Onboarding — only before anything is selected */}
-        {!hasFiles && (
-          <ModalNotice tone="info" title="How it works" icon={HiPhoto}>
-            Pick several photos at once. We read each photo’s date to file it under the right year — or you can set one
-            year for all of them.
-          </ModalNotice>
-        )}
       </VStack>
     </BaseModal>
   );
+};
+
+EnhancedImageUploaderModal.propTypes = {
+  isOpen: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  onUploadSuccess: PropTypes.func,
+  countryId: PropTypes.string,
 };
 
 export default EnhancedImageUploaderModal;
