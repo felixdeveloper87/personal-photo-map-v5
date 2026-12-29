@@ -2,6 +2,7 @@ import { memo, useCallback, useState } from 'react';
 import PropTypes from 'prop-types';
 import { Box, Text, Spinner, HStack, Flex, Select, useToast } from '@chakra-ui/react';
 import AddPhotosButton from './AddPhotosButton';
+import DestinationCarousel from './DestinationCarousel';
 import { useQuery } from '@tanstack/react-query';
 import { fetchCountryCuriosities, fetchWikipediaData, translateText } from './services';
 import { getName } from 'i18n-iso-countries';
@@ -209,6 +210,8 @@ const JourneyStarterSection = ({ countryId, onUploadSuccess }) => {
           color={t.text} lineHeight="1.1">Travel guide</Text>
         <AddPhotosButton countryId={countryId} onUploadSuccess={onUploadSuccess} first />
       </Flex>
+      {/* Attraction names come from the English AI guide, whatever language the text is shown in. */}
+      <DestinationCarousel countryId={countryId} aiSummary={aiData?.summary} />
       <Box sx={{
         display: 'grid', gap: '1.25rem 3rem', gridTemplateColumns: 'minmax(0, 1fr)',
         '@media (min-width: 80em)': { gridTemplateColumns: 'minmax(0, 1fr) auto' },
