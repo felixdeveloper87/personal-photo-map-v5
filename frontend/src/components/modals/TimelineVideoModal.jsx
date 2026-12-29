@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import { useState, useEffect, useContext, useMemo, useCallback } from 'react';
 import { Box, Collapse, HStack, Icon, IconButton, Image, SimpleGrid, Text, Tooltip, VStack, useToast } from '@chakra-ui/react';
 import {
@@ -15,10 +16,11 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import { AuthContext } from '../../context/AuthContext';
 import { buildApiUrl, buildImageUrl } from '../../utils/apiConfig';
+import { selectPhotos, planEdit } from '../features/videos/utils/reel';
 import TimelineVideoGenerator from '../features/videos/components/TimelineVideoGeneratorRefactored';
 import BaseModal from './BaseModal';
 import ModalButton from './ModalButton';
-import { CheckItem, Chip, ModalActions, ModalNotice, ModalSection, ModalStat, ModalState, Panel } from './ModalKit';
+import { Chip, ModalActions, ModalNotice, ModalSection, ModalStat, ModalState, Panel } from './ModalKit';
 import { color, radius, tones, type } from '../../design/tokens';
 
 // Fetch photos for video generation with retry logic
@@ -68,7 +70,7 @@ const fetchAllPictures = async (retryCount = 0) => {
         id: image.id || index,
         year: fallbackYear || new Date().getFullYear(),
         countryId: image.countryId || null,
-        fileName: image.fileName || `image_${index + 1}`,
+        fileName: image.fileName || image.filePath?.split('/').pop() || `image_${index + 1}`,
         _original: image,
       };
     });
@@ -83,13 +85,6 @@ const fetchAllPictures = async (retryCount = 0) => {
   }
 };
 
-const FEATURES = [
-  'Automatic transitions and effects',
-  'Chronological organization by year',
-  'Multiple resolutions (HD, Stories, Reels)',
-  'Background music support',
-  'iPhone compatible MP4 export',
-];
 
 const TimelineVideoModal = ({ isOpen, onClose }) => {
   const { isLoggedIn } = useContext(AuthContext);
@@ -127,7 +122,8 @@ const TimelineVideoModal = ({ isOpen, onClose }) => {
 
   const totalPhotos = filteredImages.length;
   const excludedCount = excludedImageIds.size;
-  const estimatedDuration = Math.round((totalPhotos * 1.5) / 60);
+  const estimatedDuration = useMemo(() =>
+    Math.round(planEdit(selectPhotos(filteredImages), 'flow').at(-1)?.end || 0), [filteredImages]);
 
   const removeImage = useCallback(
     (imageId) => {
@@ -153,7 +149,7 @@ const TimelineVideoModal = ({ isOpen, onClose }) => {
     const count = excludedImageIds.size;
     setExcludedImageIds(new Set());
     if (count > 0) {
-      toast({ title: 'All photos restored', description: `${count} photos will be included in the video`, status: 'success', duration: 3000, isClosable: true });
+      toast({ title: 'All photos restored', description: `${count} photos available for editing`, status: 'success', duration: 3000, isClosable: true });
     }
   }, [excludedImageIds.size, toast]);
 
@@ -242,7 +238,7 @@ const TimelineVideoModal = ({ isOpen, onClose }) => {
           <SimpleGrid columns={3} spacing={3}>
             <ModalStat icon={HiPhoto} value={totalPhotos} label="Photos" tone="brand" />
             <ModalStat icon={HiCalendarDays} value={years.length} label="Years" tone="teal" />
-            <ModalStat icon={HiFilm} value={`${estimatedDuration} min`} label="Duration" tone="rose" />
+            <ModalStat icon={HiFilm} value={`${estimatedDuration}s`} label="Default edit" tone="rose" />
           </SimpleGrid>
         </ModalSection>
 
@@ -277,7 +273,7 @@ const TimelineVideoModal = ({ isOpen, onClose }) => {
                 Choose photos
               </Text>
               <Text fontSize="xs" color={color.textMuted} noOfLines={1}>
-                {totalPhotos} included{excludedCount > 0 ? ` · ${excludedCount} removed` : ''}
+                {totalPhotos} available{excludedCount > 0 ? ` · ${excludedCount} removed` : ''}
               </Text>
               {imageLoadErrors.size > 0 && (
                 <Tooltip label={`${imageLoadErrors.size} photos failed to load`}>
@@ -383,16 +379,7 @@ const TimelineVideoModal = ({ isOpen, onClose }) => {
           Video generation happens entirely in your browser. No photos are uploaded to external servers.
         </ModalNotice>
 
-        <ModalSection title="Features">
-          <VStack spacing={2} align="stretch">
-            {FEATURES.map((f) => (
-              <CheckItem key={f}>{f}</CheckItem>
-            ))}
-          </VStack>
-          <Text fontSize="xs" color={color.textMuted} mt={4} lineHeight="1.5">
-            <strong>iPhone:</strong> videos download to the Files app. To save to Photos: open the video → Share → “Save to Photos”.
-          </Text>
-        </ModalSection>
+
       </VStack>
     );
   };
@@ -409,7 +396,7 @@ const TimelineVideoModal = ({ isOpen, onClose }) => {
               Cancel
             </ModalButton>
             <ModalButton variant="primary" size="lg" leftIcon={<HiFilm />} onClick={() => setShowGenerator(true)}>
-              Start generating video
+              Preview & edit
             </ModalButton>
           </ModalActions>
         ) : null
@@ -421,3 +408,8 @@ const TimelineVideoModal = ({ isOpen, onClose }) => {
 };
 
 export default TimelineVideoModal;
+
+TimelineVideoModal.propTypes = {
+  isOpen: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+};

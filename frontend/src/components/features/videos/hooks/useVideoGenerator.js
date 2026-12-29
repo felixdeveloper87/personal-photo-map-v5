@@ -1,523 +1,148 @@
-/**
- * Hook customizado para geração de vídeo timeline
- */
-
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect } from 'react';
 import { useToast } from '@chakra-ui/react';
-import { setupAudioForRecording } from '../../../../services/video/audioProcessor';
-import { 
-  loadImage, 
-  getMediaRecorderOptions, 
-  initializeFFmpeg, 
-  convertWebMToMP4,
-  addTextOverlay,
-  getResolutionSettings,
-  generateFileName,
-  downloadBlob
-} from '../utils/videoUtils';
-import { drawImageWithTransition, getDynamicTransition } from '../utils/transitionEngine';
-import { drawTitleFrame } from '../utils/titleFrame';
+import { soundtrack } from '../../../../services/video/audioProcessor';
+import { loadImage, getMediaRecorderOptions, initializeFFmpeg, convertWebMToMP4,
+  getResolutionSettings, generateFileName, downloadBlob } from '../utils/videoUtils';
+import { createRenderer } from '../utils/reel';
+
+async function prepareImages(shots, signal, onProgress) {
+  const images = [];
+  for (let i = 0; i < shots.length; i += 4) {
+    signal.throwIfAborted();
+    const batch = await Promise.all(shots.slice(i, i + 4).map(({ photo }) => loadImage(photo.url, 12000)));
+    images.push(...batch);
+    onProgress(images.length / shots.length);
+  }
+  return images;
+}
+
+function record(canvas, render, duration, music, signal, onProgress) {
+  const stream = canvas.captureStream(30);
+  for (const track of music?.stream.getAudioTracks() ?? []) stream.addTrack(track);
+  return new Promise((resolve, reject) => {
+    const recorder = new MediaRecorder(stream, getMediaRecorderOptions());
+    const chunks = [];
+    let frame;
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      if (recorder.state !== 'inactive') recorder.stop();
+    };
+    signal.addEventListener('abort', stop, { once: true });
+    recorder.ondataavailable = e => {
+      if (e.data.size) chunks.push(e.data);
+    };
+    recorder.onerror = e => reject(e.error);
+    recorder.onstop = () => {
+      signal.removeEventListener('abort', stop);
+      if (!chunks.length) reject(new Error('Empty recording'));
+      const type = recorder.mimeType.split(';')[0] || chunks[0]?.type;
+      resolve(new Blob(chunks, { type }));
+    };
+    render(0);
+    recorder.start();
+    music?.start();
+    const start = performance.now();
+    let last = -1;
+    const tick = () => {
+      try {
+        const elapsed = (performance.now() - start) / 1000;
+        if (elapsed >= duration) return stop();
+        const current = Math.floor(elapsed * 30);
+        if (current !== last) {
+          render(elapsed);
+          onProgress(elapsed / duration);
+          last = current;
+        }
+        frame = requestAnimationFrame(tick);
+      } catch (error) {
+        stop();
+        reject(error);
+      }
+    };
+    tick();
+  }).finally(() => stream.getTracks().forEach(track => track.stop()));
+}
 
 export const useVideoGenerator = () => {
   const toast = useToast();
-  
-  // Refs
   const canvasRef = useRef(null);
-  const videoRef = useRef(null);
-  const mediaRecorderRef = useRef(null);
-  const recordedChunksRef = useRef([]);
-  const ffmpegRef = useRef(null);
-  
-  // State
+  const active = useRef(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [progress, setProgress] = useState(0);
   const [videoUrl, setVideoUrl] = useState(null);
   const [isConverting, setIsConverting] = useState(false);
   const [conversionProgress, setConversionProgress] = useState(0);
   const [mp4VideoUrl, setMp4VideoUrl] = useState(null);
-  const [ffmpegLoaded, setFFmpegLoaded] = useState(false);
-  
-  /**
-   * Carrega FFmpeg quando necessário
-   */
-  const loadFFmpeg = useCallback(async () => {
-    if (ffmpegRef.current || ffmpegLoaded) return;
-    
-    try {
-      const ffmpeg = await initializeFFmpeg();
-      ffmpegRef.current = ffmpeg;
-      setFFmpegLoaded(true);
-    } catch (error) {
-      console.error('Failed to load FFmpeg:', error);
-      toast({
-        title: 'Erro ao carregar conversor',
-        description: 'Não foi possível carregar o conversor de vídeo. O download será feito em formato WebM.',
-        status: 'warning',
-        duration: 5000,
-      });
-    }
-  }, [ffmpegLoaded, toast]);
-  
-  /**
-   * Converte WebM para MP4
-   */
-  const convertToMP4 = useCallback(async (webmBlob) => {
-    if (!ffmpegRef.current || !ffmpegLoaded) {
-      return webmBlob;
-    }
 
-    try {
-      setIsConverting(true);
-      setConversionProgress(0);
-      
-      const mp4Blob = await convertWebMToMP4(
-        webmBlob, 
-        ffmpegRef.current, 
-        setConversionProgress
-      );
-      
-      setIsConverting(false);
-      setConversionProgress(0);
-      
-      return mp4Blob;
-    } catch (error) {
-      console.error('Error converting video:', error);
-      setIsConverting(false);
-      setConversionProgress(0);
-      
-      toast({
-        title: 'Erro na conversão',
-        description: 'Não foi possível converter para MP4. O download será feito em WebM.',
-        status: 'warning',
-        duration: 5000,
-      });
-      
-      return webmBlob;
-    }
-  }, [ffmpegLoaded, toast]);
-  
-  /**
-   * Função principal para gerar o vídeo
-   */
-  const generateVideo = useCallback(async (images, settings, audioFile, videoTitle = '') => {
-    if (!images || images.length === 0) {
-      console.error('❌ Nenhuma imagem disponível para gerar vídeo');
-      toast({
-        title: 'Erro',
-        description: 'Nenhuma imagem disponível para gerar vídeo',
-        status: 'error',
-        duration: 3000,
-      });
-      return;
-    }
+  useEffect(() => () => active.current?.abort(), []);
+  useEffect(() => () => {
+    if (videoUrl) URL.revokeObjectURL(videoUrl);
+  }, [videoUrl]);
 
+  function resetVideo() {
+    setVideoUrl(null);
+    setMp4VideoUrl(null);
+  }
+
+  async function generateVideo(shots, { resolution, title }, audio) {
+    if (!shots.length || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
     setIsGenerating(true);
     setProgress(0);
-    recordedChunksRef.current = [];
-    setIsConverting(false);
-    setConversionProgress(0);
-    setMp4VideoUrl(null);
-
+    let context;
     try {
+      if (audio) {
+        context = new AudioContext();
+        await context.resume();
+      }
       const canvas = canvasRef.current;
-      const ctx = canvas.getContext('2d');
-      
-      // Configurar resolução
-      const resolutions = getResolutionSettings();
-      const resolution = resolutions[settings.resolution];
-      canvas.width = resolution.width;
-      canvas.height = resolution.height;
-
-      // Calcular duração total do vídeo (incluindo frame de título se fornecido)
-      const titleDuration = videoTitle ? 1.5 : 0; // 1.5 segundos para o títuloo
-      const totalVideoDuration = (images.length * settings.duration) + titleDuration;
-      
-      // Pré-carregar todas as imagens para evitar timeouts
-      const preloadedImages = [];
-      for (let i = 0; i < images.length; i++) {
-        try {
-          const img = await loadImage(images[i].url, 3000); // Timeout de 3s para pré-carregamento
-          preloadedImages.push(img);
-        } catch (error) {
-          console.warn(`⚠️ Falha ao carregar imagem ${i + 1}:`, error);
-          // Criar imagem placeholder se falhar
-          const placeholder = new Image();
-          placeholder.width = canvas.width;
-          placeholder.height = canvas.height;
-          preloadedImages.push(placeholder);
-        }
-      }
-
-      // Configurar áudio se habilitado
-      let audioSetup = null;
-      if (settings.musicEnabled && settings.musicSource !== 'none') {
-        
-        audioSetup = await setupAudioForRecording(audioFile, totalVideoDuration, settings);
-      }
-      
-      // Configurar MediaRecorder com FPS fixo
-      let stream = canvas.captureStream(settings.fps);
-      
-      // Forçar o timing correto do canvas
-      // Timing será controlado por requestAnimationFrame
-      
-      if (audioSetup && audioSetup.audioStream) {
-        const audioTracks = audioSetup.audioStream.getAudioTracks();
-        const videoTracks = stream.getVideoTracks();
-        stream = new MediaStream([...videoTracks, ...audioTracks]);
-      }
-      
-      const mediaRecorderOptions = getMediaRecorderOptions();
-      const mediaRecorder = new MediaRecorder(stream, mediaRecorderOptions);
-      mediaRecorderRef.current = mediaRecorder;
-
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          recordedChunksRef.current.push(event.data);
-        } else {
-          console.warn('⚠️ Chunk vazio recebido');
-        }
-      };
-
-      mediaRecorder.onstop = async () => {
-        
-        // Detectar o tipo de vídeo baseado no mimeType usado
-        const isMP4 = mediaRecorderOptions.mimeType && mediaRecorderOptions.mimeType.includes('mp4');
-        const videoType = isMP4 ? 'video/mp4' : 'video/webm';
-        
-        const videoBlob = new Blob(recordedChunksRef.current, { type: videoType });
-        
-        const videoUrl = URL.createObjectURL(videoBlob);
-        setVideoUrl(videoUrl);
-        
-        if (isMP4) {
-          // Se já é MP4, usar diretamente
-          setMp4VideoUrl(videoUrl);
-          toast({
-            title: 'Vídeo MP4 gerado com sucesso!',
-            description: 'Seu vídeo timeline está pronto para download em formato MP4',
-            status: 'success',
-            duration: 5000,
-          });
-        } else {
-          // Se é WebM, tentar converter para MP4
-          try {
-            // Carregar FFmpeg apenas se necessário
-            if (!ffmpegLoaded) {
-              await loadFFmpeg();
-            }
-            
-            const mp4Blob = await convertToMP4(videoBlob);
-            const mp4Url = URL.createObjectURL(mp4Blob);
-            setMp4VideoUrl(mp4Url);
-            
-            toast({
-              title: 'Vídeo gerado e convertido com sucesso!',
-              description: 'Seu vídeo timeline está pronto para download em formato MP4',
-              status: 'success',
-              duration: 5000,
-            });
-          } catch (error) {
-            console.error('Error in video conversion:', error);
-            toast({
-              title: 'Vídeo gerado com sucesso!',
-              description: 'Vídeo pronto em formato WebM (conversão MP4 falhou)',
-              status: 'success',
-              duration: 5000,
-            });
-          }
-        }
-        
-        setIsGenerating(false);
-      };
-
-      // Agrupar imagens por ano e ordenar cronologicamente
-      const imagesByYear = images.reduce((acc, img) => {
-        if (!acc[img.year]) acc[img.year] = [];
-        acc[img.year].push(img);
-        return acc;
-      }, {});
-
-      // Ordenar anos do mais antigo para o mais novo
-      const years = Object.keys(imagesByYear).sort((a, b) => Number(a) - Number(b));
-      
-      // Ordenar imagens dentro de cada ano por nome do arquivo (assumindo que contém data)
-      years.forEach(year => {
-        imagesByYear[year].sort((a, b) => {
-          // Tentar extrair data do nome do arquivo se disponível
-          const dateA = a.fileName ? a.fileName.match(/(\d{4})[_-](\d{2})[_-](\d{2})/) : null;
-          const dateB = b.fileName ? b.fileName.match(/(\d{4})[_-](\d{2})[_-](\d{2})/) : null;
-          
-          if (dateA && dateB) {
-            // Comparar por data completa
-            const dateAStr = `${dateA[1]}-${dateA[2]}-${dateA[3]}`;
-            const dateBStr = `${dateB[1]}-${dateB[2]}-${dateB[3]}`;
-            return dateAStr.localeCompare(dateBStr);
-          }
-          
-          // Fallback: ordenar por nome do arquivo
-          return (a.fileName || '').localeCompare(b.fileName || '');
-        });
+      Object.assign(canvas, getResolutionSettings()[resolution]);
+      const images = await prepareImages(shots, signal, p => {
+        if (!signal.aborted) setProgress(Math.round(p * 10));
       });
-            
-      // Marcar tempo de início da geração
-      
-      // Aguardar um pouco para o canvas ser processadoo
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
-      // Iniciar gravação
-      mediaRecorder.start();
-      
-      // Aguardar um pouco para o MediaRecorder estabilizar
-      await new Promise(resolve => setTimeout(resolve, 200));
-      
-      // Iniciar áudio se configurado
-      if (audioSetup) {
-        try {
-          if (audioSetup.audioSource) {
-            const contextStartTime = audioSetup.audioContext ? audioSetup.audioContext.currentTime + 0.1 : undefined;
-            audioSetup.audioSource.start(contextStartTime);
-          }
-        } catch (error) {
-          console.error('Erro ao iniciar áudio:', error);
-        }
-      }
-
-      // Calcular total de frames
-      const framesPerImage = settings.duration * settings.fps;
-      const titleFrames = titleDuration * settings.fps;
-      const totalFrames = (images.length * framesPerImage) + titleFrames;
-      let currentFrame = 0;
-
-      // Renderizar frame de título primeiro (se fornecido)
-      if (videoTitle && titleFrames > 0) {
-        await new Promise((resolve) => {
-          const startTime = performance.now();
-          const targetDuration = titleDuration * 1000; // Duração em ms
-          const frameInterval = 1000 / settings.fps; // Intervalo entre frames em ms
-          const maxDuration = targetDuration + 500; // Timeout de segurança
-          
-          let frameCount = 0;
-          let isResolved = false;
-          let timeoutId;
-          
-          const renderTitleFrame = async () => {
-            const elapsed = performance.now() - startTime;
-            
-            // Timeout de segurança
-            if (elapsed > maxDuration) {
-              console.warn(`⚠️ Timeout no frame de título após ${elapsed.toFixed(2)}ms`);
-              if (!isResolved) {
-                isResolved = true;
-                clearTimeout(timeoutId);
-                resolve();
-              }
-              return;
-            }
-            
-            if (frameCount >= titleFrames) {
-              if (!isResolved) {
-                isResolved = true;
-                clearTimeout(timeoutId);
-                resolve();
-              }
-              return;
-            }
-            
-            // Limpar canvas
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            ctx.fillStyle = '#000000';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            
-            // Desenhar frame de título
-            drawTitleFrame(ctx, canvas, videoTitle);
-            
-            // Atualizar progresso
-            currentFrame++;
-            const progressPercent = Math.min(Math.round((currentFrame / totalFrames) * 100), 100);
-            setProgress(progressPercent);
-            
-            frameCount++;
-            
-            // Continuar renderização
-            if (!isResolved && frameCount < titleFrames) {
-              timeoutId = setTimeout(renderTitleFrame, frameInterval);
-            } else if (!isResolved) {
-              isResolved = true;
-              resolve();
-            }
-          };
-          
-          // Iniciar renderização do título
-          renderTitleFrame();
-        });
-      }
-
-      // Processar cada ano
-      let globalImageIndex = 0;
-      let previousYear = null;
-      
-      for (let yearIndex = 0; yearIndex < years.length; yearIndex++) {
-        const year = years[yearIndex];
-        const yearImages = imagesByYear[year];
-        
-        // Processar cada imagem do ano
-        for (let imgIndex = 0; imgIndex < yearImages.length; imgIndex++) {
-          const image = yearImages[imgIndex];
-          
-          try {
-            // Usar imagem pré-carregada
-            const img = preloadedImages[globalImageIndex];
-            
-            // Selecionar transição baseada nas configurações
-            let selectedTransition;
-            if (settings.transition === 'dynamic') {
-              selectedTransition = getDynamicTransition(
-                globalImageIndex, 
-                images.length, 
-                parseInt(year), 
-                previousYear,
-                settings.dynamicMode
-              );
-            } else {
-              selectedTransition = settings.transition;
-            }
-            
-            // Animar a imagem com timing preciso usando setTimeout para controle exato
-            await new Promise((resolve) => {
-              const startTime = performance.now();
-              const targetDuration = (framesPerImage / settings.fps) * 1000; // Duração total em ms
-              const frameInterval = 1000 / settings.fps; // Intervalo entre frames em ms
-              const maxDuration = targetDuration + 500; // Timeout de segurança
-              
-              let frameCount = 0;
-              let isResolved = false;
-              let timeoutId;
-              
-              const renderFrame = async () => {
-                const elapsed = performance.now() - startTime;
-                
-                // Timeout de segurança
-                if (elapsed > maxDuration) {
-                  console.warn(`⚠️ Timeout na imagem ${globalImageIndex + 1} após ${elapsed.toFixed(2)}ms`);
-                  if (!isResolved) {
-                    isResolved = true;
-                    clearTimeout(timeoutId);
-                    resolve();
-                  }
-                  return;
-                }
-                
-                if (frameCount >= framesPerImage) {
-                  if (!isResolved) {
-                    isResolved = true;
-                    clearTimeout(timeoutId);
-                    resolve();
-                  }
-                  return;
-                }
-                
-                const transitionProgress = Math.min(frameCount / (settings.fps * settings.transitionDuration), 1);
-                
-                // Limpar canvas
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-                ctx.fillStyle = '#000000';
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                
-                // Desenhar imagem com transição
-                drawImageWithTransition(
-                  ctx, 
-                  img, 
-                  canvas, 
-                  selectedTransition, 
-                  transitionProgress, 
-                  settings.enableParticles,
-                  settings.imageFitMode || 'fill',
-                  settings.smartCrop || 'center'
-                );
-                                
-                // Adicionar texto overlay (agora async por causa do logo)
-                await addTextOverlay(ctx, canvas, year, globalImageIndex, images.length, {
-                  showYearText: settings.showYearText,
-                  showPhotoCount: settings.showPhotoCount,
-                  showCountryName: settings.showCountryName || true,
-                  countryId: image.countryId // Usar 'image' original, não 'img' HTMLImageElement
-                });
-                
-                // Atualizar progresso
-                currentFrame++;
-                const progressPercent = Math.min(Math.round((currentFrame / totalFrames) * 100), 100);
-                setProgress(progressPercent);
-                
-                frameCount++;
-                
-                // Continuar renderização com timing preciso
-                if (!isResolved && frameCount < framesPerImage) {
-                  timeoutId = setTimeout(renderFrame, frameInterval);
-                } else if (!isResolved) {
-                  isResolved = true;
-                  resolve();
-                }
-              };
-              
-              // Iniciar renderização
-              renderFrame();
-            });
-            
-            // Atualizar índices
-            globalImageIndex++;
-            previousYear = parseInt(year);
-            
-          } catch (error) {
-            console.error('Erro ao carregar imagem:', error);
-            // Continuar com próxima imagem, mas ainda contar os frames
-            currentFrame += framesPerImage;
-            globalImageIndex++;
-            previousYear = parseInt(year);
-            const progressPercent = Math.min(Math.round((currentFrame / totalFrames) * 100), 100);
-            setProgress(progressPercent);
-          }
-        }
-      }
-
-      // Finalizar gravação
-      setProgress(100);
-      
-      
-      
-      // Aguardar finalização - tempo maior para garantir que todos os frames sejam processados
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      // Verificar estado do MediaRecorder antes de parar
-      
-      // Parar o áudio
-      if (audioSetup && audioSetup.audioSource) {
-        try {
-          audioSetup.audioSource.stop();
-        } catch (error) {
-          console.warn('Erro ao parar áudio:', error);
-        }
-      }
-      
-      // Parar a gravação
-      mediaRecorder.stop();
-      
-
-    } catch (error) {
-      console.error('Erro ao gerar vídeo:', error);
+      signal.throwIfAborted();
+      const duration = shots.at(-1).end;
+      const render = createRenderer(canvas, shots, images, title);
+      const music = audio && soundtrack(context, audio.buffer, duration);
+      let blob = await record(canvas, render, duration, music, signal, p => setProgress(10 + Math.round(p * 90)));
+      signal.throwIfAborted();
       setIsGenerating(false);
-      toast({
-        title: 'Erro ao gerar vídeo',
-        description: error.message,
-        status: 'error',
-        duration: 5000,
-      });
+      if (!blob.type.includes('mp4')) {
+        setIsConverting(true);
+        setConversionProgress(0);
+        let ffmpeg;
+        try {
+          ffmpeg = await initializeFFmpeg();
+          signal.throwIfAborted();
+          signal.addEventListener('abort', () => ffmpeg.terminate(), { once: true });
+          blob = await convertWebMToMP4(blob, ffmpeg, setConversionProgress);
+        } catch {
+          if (!signal.aborted) toast({ title: 'MP4 unavailable. Your WebM is ready.', status: 'warning' });
+        } finally {
+          ffmpeg?.terminate();
+        }
+      }
+      signal.throwIfAborted();
+      const url = URL.createObjectURL(blob);
+      setVideoUrl(url);
+      if (blob.type.includes('mp4')) setMp4VideoUrl(url);
+    } catch (error) {
+      if (!signal.aborted) {
+        console.error(error);
+        toast({ title: 'Could not create video', description: 'Check that the selected photos load and try again.', status: 'error' });
+      }
+    } finally {
+      context?.close();
+      if (active.current === controller) {
+        active.current = null;
+        setIsGenerating(false);
+        setIsConverting(false);
+      }
     }
-  }, [toast, loadFFmpeg, ffmpegLoaded, convertToMP4]);
-  
-  /**
-   * Função para fazer download do vídeo
-   */
+  }
+
   const downloadVideo = useCallback(async () => {
     const urlToDownload = mp4VideoUrl || videoUrl;
     const isMP4 = !!mp4VideoUrl;
@@ -589,33 +214,14 @@ export const useVideoGenerator = () => {
       });
     }
   }, [mp4VideoUrl, videoUrl, toast]);
-  
-  /**
-   * Para a geração do vídeo
-   */
-  const stopGeneration = useCallback(() => {
-    if (mediaRecorderRef.current) {
-      mediaRecorderRef.current.stop();
-    }
+
+  function stopGeneration() {
+    active.current?.abort();
+    active.current = null;
     setIsGenerating(false);
-  }, []);
-  
-  return {
-    // Refs
-    canvasRef,
-    videoRef,
-    
-    // State
-    isGenerating,
-    progress,
-    videoUrl,
-    isConverting,
-    conversionProgress,
-    mp4VideoUrl,
-    
-    // Functions
-    generateVideo,
-    downloadVideo,
-    stopGeneration,
-  };
+    setIsConverting(false);
+  }
+
+  return { canvasRef, isGenerating, progress, videoUrl, isConverting, conversionProgress,
+    mp4VideoUrl, generateVideo, downloadVideo, stopGeneration, resetVideo };
 };

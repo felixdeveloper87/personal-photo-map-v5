@@ -411,6 +411,7 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
   /* ---------------- Mappers ---------------- */
   const mapImageDto = (image) => ({
     url: buildImageUrl(image.filePath || ''),
+    fileName: image.fileName || image.filePath?.split('/').pop(),
     id: image.id,
     year: image.year,
     countryId: image.countryId,

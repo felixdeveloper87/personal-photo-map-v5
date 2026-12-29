@@ -1,11 +1,12 @@
+import PropTypes from 'prop-types';
 import { useState } from 'react';
-import { useDisclosure, Text, VStack, HStack, Icon } from '@chakra-ui/react';
+import { useDisclosure, Text, HStack, Icon } from '@chakra-ui/react';
 import { FaVideo, FaPlay } from 'react-icons/fa';
-import { HiFilm, HiPencil } from 'react-icons/hi2';
+import { HiFilm } from 'react-icons/hi2';
 import TimelineVideoGeneratorRefactored from '../videos/components/TimelineVideoGeneratorRefactored';
 import BaseModal from '../../modals/BaseModal';
 import ModalButton from '../../modals/ModalButton';
-import { ModalField, ToneBadge } from '../../modals/ModalKit';
+import { ToneBadge } from '../../modals/ModalKit';
 import { color } from '../../../design/tokens';
 
 /**
@@ -27,7 +28,6 @@ const VideoGeneratorButton = ({
 }) => {
   const { isOpen, onOpen, onClose } = useDisclosure();
   const [isHovered, setIsHovered] = useState(false);
-  const [videoTitle, setVideoTitle] = useState('');
 
   // Determina o título baseado no contexto
   const getContextTitle = () => {
@@ -88,30 +88,19 @@ const VideoGeneratorButton = ({
         size={{ base: 'full', sm: '2xl', md: '4xl', xl: '6xl' }}
         maxHeight="90vh"
       >
-        <VStack spacing={5} align="stretch">
-          <ModalField
-            label="Video title (optional)"
-            icon={HiPencil}
-            placeholder={getContextTitle()}
-            value={videoTitle}
-            onChange={(e) => setVideoTitle(e.target.value)}
-            helper="This title will appear on the first frame of your video"
-          />
-
-          <TimelineVideoGeneratorRefactored
-            images={images}
-            contextInfo={{
-              type: context,
-              name: contextName,
-              year: contextYear,
-              album: contextAlbum,
-            }}
-            videoTitle={videoTitle || getContextTitle()}
-          />
-        </VStack>
+        <TimelineVideoGeneratorRefactored images={images} onClose={onClose} />
       </BaseModal>
     </>
   );
 };
 
 export default VideoGeneratorButton;
+
+VideoGeneratorButton.propTypes = {
+  images: PropTypes.array,
+  context: PropTypes.string,
+  contextName: PropTypes.string,
+  contextYear: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
+  contextAlbum: PropTypes.string,
+  isDisabled: PropTypes.bool,
+};
