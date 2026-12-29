@@ -74,6 +74,30 @@ export const buildImageUrl = (filePath) => {
   return result;
 };
 
+const UPLOADS_PATH = '/api/images/uploads/';
+
+/**
+ * URL of a smaller copy of an uploaded image, made by the backend on first request.
+ * Other URLs (external, bundled assets) are returned unchanged.
+ * @param {string} imageUrl - URL from buildImageUrl
+ * @param {'thumb'|'medium'} size - thumb is 400px, medium 800px on the longest edge
+ */
+export const buildSizedImageUrl = (imageUrl, size = 'thumb') => {
+  if (!imageUrl || !imageUrl.includes(UPLOADS_PATH) || imageUrl.includes('/size/')) {
+    return imageUrl;
+  }
+  return `${imageUrl}/size/${size}`;
+};
+
+/**
+ * srcSet for a grid tile, so the browser picks thumb or medium by tile width and screen density.
+ * Undefined for images that are not uploads.
+ */
+export const buildImageSrcSet = (imageUrl) => {
+  if (!imageUrl || !imageUrl.includes(UPLOADS_PATH)) return undefined;
+  return `${buildSizedImageUrl(imageUrl, 'thumb')} 400w, ${buildSizedImageUrl(imageUrl, 'medium')} 800w`;
+};
+
 /**
  * Test image URL accessibility
  * @param {string} imageUrl - The image URL to test

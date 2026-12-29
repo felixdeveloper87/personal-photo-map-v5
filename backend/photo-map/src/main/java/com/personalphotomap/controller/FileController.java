@@ -2,6 +2,7 @@ package com.personalphotomap.controller;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.personalphotomap.service.ThumbnailService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -26,7 +27,7 @@ import java.nio.file.Paths;
  * 
  * Features:
  * - Serves images from local upload directory
- * - Handles different image sizes (original, medium, thumbnail)
+ * - Serves downscaled sizes (thumb, medium) through ThumbnailService
  * - Sets appropriate content types and headers
  * - Security checks to prevent directory traversal
  */
@@ -40,6 +41,11 @@ public class FileController {
     @Value("${app.upload.dir:uploads/}")
     private String uploadDir;
 
+    private final ThumbnailService thumbnailService;
+
+    public FileController(ThumbnailService thumbnailService) {
+        this.thumbnailService = thumbnailService;
+    }
 
     /**
      * Serves image files from the local upload directory.
@@ -49,47 +55,53 @@ public class FileController {
      */
     @GetMapping("/{filename:.+}")
     public ResponseEntity<Resource> serveFile(@PathVariable String filename) {
+        return serve(filename, null);
+    }
+
+    /**
+     * Serves a downscaled copy of an image: "thumb" (400px) or "medium" (800px),
+     * created on first request. Unknown sizes, and images already that small,
+     * get the original file.
+     *
+     * @param filename The base filename
+     * @param size     The size variant
+     * @return ResponseEntity with the image resource
+     */
+    @GetMapping("/{filename:.+}/size/{size}")
+    public ResponseEntity<Resource> serveResizedFile(@PathVariable String filename, @PathVariable String size) {
+        return serve(filename, size);
+    }
+
+    private ResponseEntity<Resource> serve(String filename, String size) {
         try {
-            logger.info("🔍 FileController: Attempting to serve file: {}", filename);
-            logger.info("🔍 Upload directory: {}", uploadDir);
-            
             // Security: Sanitize filename to prevent directory traversal
             String sanitizedFilename = sanitizeFilename(filename);
-            logger.info("🔍 Sanitized filename: {}", sanitizedFilename);
-
-            Path file = Paths.get(uploadDir).resolve(sanitizedFilename);
-            logger.info("🔍 Full file path: {}", file.toAbsolutePath());
-            
-            // Check if file exists before creating resource
-            if (!Files.exists(file)) {
-                logger.warn("❌ File does not exist: {} | Path: {}", sanitizedFilename, file.toAbsolutePath());
-                return ResponseEntity.notFound().build();
-            }
-            
-            Resource resource = new UrlResource(file.toUri());
-
-            if (!resource.exists() || !resource.isReadable()) {
-                logger.warn("❌ File not found or not readable: {} | Path: {}", sanitizedFilename, file.toAbsolutePath());
-                return ResponseEntity.notFound().build();
-            }
+            Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
+            Path file = uploadPath.resolve(sanitizedFilename).normalize();
 
             // Security check: Ensure the resolved path is within the upload directory
-            Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
-            Path filePath = file.toAbsolutePath().normalize();
-
-            if (!filePath.startsWith(uploadPath)) {
-                logger.warn("❌ Security violation: Attempted to access file outside upload directory: {} | Upload path: {} | File path: {}", filename, uploadPath, filePath);
+            if (!file.startsWith(uploadPath)) {
+                logger.warn("❌ Security violation: Attempted to access file outside upload directory: {}", filename);
                 return ResponseEntity.badRequest().build();
             }
 
-            // Determine content type
+            if (!Files.isRegularFile(file) || !Files.isReadable(file)) {
+                logger.warn("❌ File not found or not readable: {}", sanitizedFilename);
+                return ResponseEntity.notFound().build();
+            }
+
+            if (size != null) {
+                file = thumbnailService.resolve(file, size).orElse(file);
+            }
+
+            Resource resource = new UrlResource(file.toUri());
             String contentType = determineContentType(file);
-            logger.info("✅ File served successfully: {} | Content-Type: {}", filename, contentType);
+            logger.debug("✅ Serving {} (size: {}) as {}", sanitizedFilename, size, contentType);
 
             return ResponseEntity.ok()
                     .contentType(MediaType.parseMediaType(contentType))
                     .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
-                    .header(HttpHeaders.CACHE_CONTROL, "public, max-age=31536000") // Cache for 1 year
+                    .header(HttpHeaders.CACHE_CONTROL, "public, max-age=31536000, immutable") // Cache for 1 year
                     .header("Cross-Origin-Resource-Policy", "cross-origin")
                     .body(resource);
 
@@ -100,20 +112,6 @@ public class FileController {
             logger.error("Error serving file: {}", filename, e);
             return ResponseEntity.internalServerError().build();
         }
-    }
-
-    /**
-     * Legacy endpoint for different image sizes.
-     * Since we only store one optimized version, this redirects to the main file.
-     * 
-     * @param filename The base filename
-     * @param size     The size variant (ignored)
-     * @return ResponseEntity with the optimized image resource
-     */
-    @GetMapping("/{filename:.+}/size/{size}")
-    public ResponseEntity<Resource> serveResizedFile(@PathVariable String filename, @PathVariable String size) {
-        // Since we only have one optimized version, just serve the main file
-        return serveFile(filename);
     }
 
     /**

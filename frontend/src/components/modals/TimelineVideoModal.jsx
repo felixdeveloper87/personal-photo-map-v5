@@ -15,7 +15,7 @@ import {
 } from 'react-icons/hi2';
 import { useQuery } from '@tanstack/react-query';
 import { AuthContext } from '../../context/AuthContext';
-import { buildApiUrl, buildImageUrl } from '../../utils/apiConfig';
+import { buildApiUrl, buildImageUrl, buildSizedImageUrl } from '../../utils/apiConfig';
 import { selectPhotos, planEdit } from '../features/videos/utils/reel';
 import TimelineVideoGenerator from '../features/videos/components/TimelineVideoGeneratorRefactored';
 import BaseModal from './BaseModal';
@@ -341,8 +341,9 @@ const TimelineVideoModal = ({ isOpen, onClose }) => {
                         </VStack>
                       ) : (
                         <Image
-                          src={img.url}
+                          src={buildSizedImageUrl(img.url, 'thumb')}
                           alt=""
+                          decoding="async"
                           w="full"
                           h="full"
                           objectFit="cover"

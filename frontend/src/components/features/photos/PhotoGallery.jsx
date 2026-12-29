@@ -25,7 +25,10 @@ import en from 'i18n-iso-countries/langs/en.json';
 import { DeleteButton } from '../../ui/buttons/CustomButtons';
 import FullImageModal from '../../modals/FullImageModal';
 import { motion } from 'framer-motion';
-import { useImageCache } from '../../../hooks/useImageCache';
+import { buildImageSrcSet, buildSizedImageUrl } from '../../../utils/apiConfig';
+
+// Tile width per Chakra breakpoint, matching the SimpleGrid columns below (3/3/4/5/6/8).
+const TILE_SIZES = '(min-width: 96em) 12.5vw, (min-width: 80em) 17vw, (min-width: 62em) 20vw, (min-width: 48em) 25vw, 34vw';
 
 // Registrar nomes de países
 countries.registerLocale(en);
@@ -90,9 +93,6 @@ const PhotoGallery = memo(function PhotoGallery({
   const [isDragging, setIsDragging] = useState(false);
   const [dragStartIndex, setDragStartIndex] = useState(null);
   const [imageLoadStates, setImageLoadStates] = useState(new Map());
-
-  // Image cache hook
-  const { cacheImage } = useImageCache();
 
   const isMobile = useBreakpointValue({ base: true, sm: false });
   // Atlas: selection is amber; skeletons are ink.
@@ -169,22 +169,6 @@ const PhotoGallery = memo(function PhotoGallery({
   const handleImageLoad = useCallback((imageId) => {
     setImageLoadStates((prev) => new Map(prev).set(imageId, true));
   }, []);
-
-  // Cache images when they're visible
-  useEffect(() => {
-    // Cache all visible images in background
-    const cacheImages = async () => {
-      for (const image of images) {
-        if (image.url) {
-          cacheImage(image.url);
-        }
-      }
-    };
-
-    if (images.length > 0) {
-      cacheImages();
-    }
-  }, [images, cacheImage]);
 
   // Drag-to-select handlers
   const handleDragStart = useCallback((index) => {
@@ -542,28 +526,19 @@ const PhotoGallery = memo(function PhotoGallery({
                           backgroundSize: '200% 200%',
                           animation: 'shimmer 1.5s ease-in-out infinite',
                         }}
-                      >
-                        <Box
-                          position="absolute"
-                          inset={0}
-                          filter="blur(20px)"
-                          style={{
-                            backgroundImage: `url(${image.url})`,
-                            backgroundSize: 'cover',
-                            backgroundPosition: 'center',
-                            opacity: 0.3,
-                          }}
-                        />
-                      </motion.div>
+                      />
                     )}
 
                     <Image
-                      src={image.url}
+                      src={buildSizedImageUrl(image.url, 'thumb')}
+                      srcSet={buildImageSrcSet(image.url)}
+                      sizes={TILE_SIZES}
                       alt={`Photo from ${countryName}`}
                       width="100%"
                       height="auto"
                       objectFit="cover"
                       loading="lazy"
+                      decoding="async"
                       onLoad={() => {
                         handleImageLoad(image.id);
                       }}

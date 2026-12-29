@@ -50,9 +50,11 @@ public class LocalFileStorageService {
     private boolean passthroughStore;
 
     private final CloudinaryProcessingService cloudinaryService;
+    private final ThumbnailService thumbnailService;
 
-    public LocalFileStorageService(CloudinaryProcessingService cloudinaryService) {
+    public LocalFileStorageService(CloudinaryProcessingService cloudinaryService, ThumbnailService thumbnailService) {
         this.cloudinaryService = cloudinaryService;
+        this.thumbnailService = thumbnailService;
     }
 
     // Removed @PostConstruct to avoid initialization issues
@@ -388,6 +390,7 @@ public class LocalFileStorageService {
             Path filePath = uploadPath.resolve(fileName);
 
             boolean deleted = Files.deleteIfExists(filePath);
+            thumbnailService.deleteThumbnails(fileName);
             if (deleted) {
                 logger.info("✅ Deleted file: {}", fileName);
             } else {
