@@ -1,525 +1,490 @@
-import React, { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import PropTypes from 'prop-types';
+import { Box, Flex, HStack, Icon, SimpleGrid, Text, VStack, useBreakpointValue } from '@chakra-ui/react';
+import { useQuery } from '@tanstack/react-query';
+import countries from 'i18n-iso-countries';
 import {
-  Box,
-  SimpleGrid,
-  Text,
-  HStack,
-  VStack,
-  Icon,
-  Tooltip,
-  Modal,
-  ModalOverlay,
-  ModalContent,
-  ModalHeader,
-  ModalBody,
-  ModalCloseButton,
-  Spinner,
-  Table,
-  Thead,
-  Tbody,
-  Tr,
-  Th,
-  Td,
-} from '@chakra-ui/react';
-import {
-  FaDollarSign, FaChartLine, FaBalanceScale, FaHandHoldingUsd,
-  FaPercent, FaUsers, FaHeartbeat, FaWifi, FaCity, FaBook,
-  FaSun, FaThermometerHalf, FaBolt, FaHospital, FaGlobe, FaMapMarkedAlt, FaExchangeAlt, FaAward,
-  FaPrayingHands, FaUserFriends,
-} from 'react-icons/fa';
+  HiArrowLeft,
+  HiArrowTrendingUp,
+  HiArrowsRightLeft,
+  HiBanknotes,
+  HiBolt,
+  HiBookOpen,
+  HiBuildingOffice2,
+  HiChevronRight,
+  HiCloud,
+  HiGlobeAlt,
+  HiHeart,
+  HiMapPin,
+  HiReceiptPercent,
+  HiScale,
+  HiShieldCheck,
+  HiSparkles,
+  HiSun,
+  HiTrophy,
+  HiUser,
+  HiUserGroup,
+  HiUsers,
+  HiWifi,
+} from 'react-icons/hi2';
 import { fetchFullRanking } from '../../../data/worldBankService';
 import { buildApiUrl } from '../../../utils/apiConfig';
-import { useLandingTokens } from '../landing/landingUI';
-import { font, tones, color as atlasColor } from '../../../design/tokens';
+import ModalButton from '../../modals/ModalButton';
+import { IconTile, ModalState, Panel, Segmented, ToneBadge, ToneProgress } from '../../modals/ModalKit';
+import { color, radius, type } from '../../../design/tokens';
 
-const SERIF = font.display;
-const MONO = font.mono;
+const TABS = [
+  { value: 'economy', label: 'Economy', icon: HiBanknotes },
+  { value: 'society', label: 'Society', icon: HiUsers },
+  { value: 'services', label: 'Services', icon: HiBolt },
+  { value: 'weather', label: 'Weather', icon: HiSun },
+];
 
-// Cartographic tones — shared with InfoBox.
-const TONES = {
-  amber: { icon: tones.brand.fg, soft: tones.brand.soft, border: tones.brand.border, glow: tones.brand.glow },
-  teal: { icon: tones.teal.fg, soft: tones.teal.soft, border: tones.teal.border, glow: tones.teal.glow },
-  rose: { icon: tones.rose.fg, soft: tones.rose.soft, border: tones.rose.border, glow: tones.rose.glow },
+// World Bank series behind each ranked indicator (HDI comes from the backend instead).
+const WORLD_BANK_CODES = {
+  gdp: 'NY.GDP.MKTP.CD',
+  gdpGrowth: 'NY.GDP.MKTP.KD.ZG',
+  gdpPerCapitaCurrent: 'NY.GDP.PCAP.CD',
+  debtToGDP: 'GC.DOD.TOTL.GD.ZS',
+  inflationCPI: 'FP.CPI.TOTL.ZG',
+  lifeExpectancy: 'SP.DYN.LE00.IN',
+  internetUsers: 'IT.NET.USER.ZS',
+  urbanPopulation: 'SP.URB.TOTL.IN.ZS',
+  education: 'SE.ADT.LITR.ZS',
+  netMigration: 'SM.POP.NETM',
+  accessToEletricity: 'EG.ELC.ACCS.ZS',
+  healthExpenses: 'SH.XPD.CHEX.GD.ZS',
 };
-const TONE_CYCLE = ['amber', 'teal', 'rose'];
 
-export default function IndicatorsModal({ indicatorsData, weatherData, exchange }) {
-  const t = useLandingTokens();
-  const [activeTab, setActiveTab] = useState('economic');
-  const [isRankingModalOpen, setIsRankingModalOpen] = useState(false);
-  const [rankingData, setRankingData] = useState(null);
-  const [loadingRanking, setLoadingRanking] = useState(false);
-  const [isDistributionModalOpen, setIsDistributionModalOpen] = useState(false);
-  const [distributionData, setDistributionData] = useState(null);
-  const [distributionTitle, setDistributionTitle] = useState('');
+const INDICATORS = {
+  economy: [
+    { key: 'gdp', label: 'GDP', icon: HiBanknotes },
+    { key: 'gdpGrowth', label: 'GDP growth', icon: HiArrowTrendingUp },
+    { key: 'gdpPerCapitaCurrent', label: 'GDP per capita', icon: HiUser },
+    { key: 'debtToGDP', label: 'Public debt (% of GDP)', icon: HiScale },
+    { key: 'inflationCPI', label: 'Inflation (CPI)', icon: HiReceiptPercent },
+  ],
+  society: [
+    { key: 'hdi', label: 'Human Development Index', icon: HiTrophy },
+    { key: 'lifeExpectancy', label: 'Life expectancy', icon: HiHeart },
+    { key: 'internetUsers', label: 'Internet users', icon: HiWifi },
+    { key: 'urbanPopulation', label: 'Urban population', icon: HiBuildingOffice2 },
+    { key: 'education', label: 'Literacy rate', icon: HiBookOpen },
+    { key: 'netMigration', label: 'Net migration', icon: HiUsers },
+    { key: 'religion', label: 'Religion', icon: HiSparkles, distribution: true },
+    { key: 'ethnicGroups', label: 'Ethnic groups', icon: HiUserGroup, distribution: true },
+  ],
+  services: [
+    { key: 'accessToEletricity', label: 'Electricity access', icon: HiBolt },
+    { key: 'healthExpenses', label: 'Health spending (% of GDP)', icon: HiShieldCheck },
+  ],
+};
 
-  const tabs = [
-    { id: 'economic', label: 'Economic', icon: FaDollarSign },
-    { id: 'social', label: 'Social', icon: FaUsers },
-    { id: 'infrastructure', label: 'Infrastructure', icon: FaBolt },
-    { id: 'weather', label: 'Weather', icon: FaSun },
-  ];
+const SOURCES = {
+  economy: 'World Bank · ExchangeRate-API',
+  society: 'World Bank · UNDP (HDI)',
+  services: 'World Bank',
+  weather: 'OpenWeatherMap · live',
+};
 
-  // Ranking badge tone by percentile (top = teal, mid = amber, bottom = rose).
-  const getRankStyle = (rankObj) => {
-    if (!rankObj?.rank || !rankObj?.total) {
-      return { tone: TONES.amber, medal: null };
-    }
-    const { rank, total } = rankObj;
-    const percentile = rank / total;
+/** Rankings put the best value first, so a low rank is good news. */
+const rankTone = ({ rank, total }) => {
+  const share = rank / total;
+  if (share <= 0.25) return 'success';
+  if (share > 0.75) return 'danger';
+  return 'neutral';
+};
 
-    let medal = null;
-    if (rank === 1) medal = '🥇';
-    else if (rank === 2) medal = '🥈';
-    else if (rank === 3) medal = '🥉';
+/** Share of countries this one is ahead of, for the position bar. */
+const aheadOf = ({ rank, total }) => (total > 1 ? ((total - rank) / (total - 1)) * 100 : 100);
 
-    let tone = TONES.amber;
-    if (percentile <= 0.25) tone = TONES.teal;
-    else if (percentile >= 0.75) tone = TONES.rose;
+const sortedShares = (data) =>
+  Object.entries(data || {})
+    .map(([name, pct]) => [name, typeof pct === 'number' ? pct : parseFloat(pct) || 0])
+    .sort((a, b) => b[1] - a[1]);
 
-    return { tone, medal };
-  };
+// The modal body is the scroller. scrollIntoView would also move the modal's own
+// overflow-hidden containers and push the dialog off screen, so scroll the body by hand.
+const scrollerOf = (el) => {
+  let node = el?.parentElement;
+  while (node && !/(auto|scroll)/.test(getComputedStyle(node).overflowY)) node = node.parentElement;
+  return node;
+};
+const scrollToTop = (el) => {
+  const scroller = scrollerOf(el);
+  if (scroller) scroller.scrollTop = 0;
+};
+const scrollToCenter = (el) => {
+  const scroller = scrollerOf(el);
+  if (!scroller) return;
+  const box = el.getBoundingClientRect();
+  const view = scroller.getBoundingClientRect();
+  scroller.scrollTop += box.top - view.top - (scroller.clientHeight - box.height) / 2;
+};
 
-  const withRank = (key) => indicatorsData?.rankings?.[key] || null;
+const hasValue = (value) => value != null && value !== '' && value !== 'N/A';
 
-  const indicatorCodeMap = {
-    'gdp': 'NY.GDP.MKTP.CD',
-    'gdpGrowth': 'NY.GDP.MKTP.KD.ZG',
-    'gdpPerCapitaCurrent': 'NY.GDP.PCAP.CD',
-    'debtToGDP': 'GC.DOD.TOTL.GD.ZS',
-    'inflationCPI': 'FP.CPI.TOTL.ZG',
-    'lifeExpectancy': 'SP.DYN.LE00.IN',
-    'internetUsers': 'IT.NET.USER.ZS',
-    'urbanPopulation': 'SP.URB.TOTL.IN.ZS',
-    'education': 'SE.ADT.LITR.ZS',
-    'netMigration': 'SM.POP.NETM',
-    'accessToEletricity': 'EG.ELC.ACCS.ZS',
-    'healthExpenses': 'SH.XPD.CHEX.GD.ZS',
-  };
+const formatValue = (key, entry) => {
+  if (!entry) return null;
+  if (key === 'hdi' && typeof entry.value === 'number') return entry.value.toFixed(3);
+  return hasValue(entry.value) ? String(entry.value) : null;
+};
 
-  const handleOpenRanking = async (indicatorKey, year) => {
-    setIsRankingModalOpen(true);
-    setLoadingRanking(true);
-    setRankingData(null);
+/* ─── List view ───────────────────────────────────────────────── */
 
-    try {
-      if (indicatorKey === 'hdi') {
-        const backendUrl = buildApiUrl('/api/countries/hdi/ranking');
-        const response = await fetch(backendUrl);
-        if (!response.ok) {
-          throw new Error(`Failed to fetch HDI ranking: ${response.status}`);
-        }
-        const ranking = await response.json();
-        setRankingData(ranking);
-        return;
-      }
+const RankLine = ({ rank }) => {
+  const tone = rankTone(rank);
+  const top = Math.max(1, Math.round((rank.rank / rank.total) * 100));
+  return (
+    <Box mt={3}>
+      <ToneProgress value={aheadOf(rank)} tone={tone} h="4px" />
+      <HStack justify="space-between" mt={2}>
+        <ToneBadge tone={tone}>{`#${rank.rank} of ${rank.total}`}</ToneBadge>
+        <Text {...type.label} color={color.textMuted}>
+          {top <= 50 ? `Top ${top}%` : `Bottom ${101 - top}%`}
+        </Text>
+      </HStack>
+    </Box>
+  );
+};
+RankLine.propTypes = { rank: PropTypes.shape({ rank: PropTypes.number, total: PropTypes.number }).isRequired };
 
-      const indicatorCode = indicatorCodeMap[indicatorKey];
-      if (!indicatorCode) {
-        console.error('Indicator code not found for key:', indicatorKey);
-        setLoadingRanking(false);
-        return;
-      }
+const IndicatorCard = ({ icon, label, value, year, rank, shares, onOpen, actionLabel }) => {
+  const interactive = Boolean(onOpen);
+  return (
+    <Panel
+      as={interactive ? 'button' : 'div'}
+      type={interactive ? 'button' : undefined}
+      onClick={onOpen}
+      aria-label={interactive ? `${label}: ${value || 'no data'}. ${actionLabel}` : undefined}
+      interactive={interactive}
+      textAlign="left"
+      w="full"
+      display="flex"
+      flexDirection="column"
+      cursor={interactive ? 'pointer' : 'default'}
+      _focusVisible={{ outline: 'none', boxShadow: `0 0 0 3px ${color.focusRing}` }}
+    >
+      <HStack spacing={3} align="center" w="full">
+        <IconTile icon={icon} tone="neutral" size="sm" />
+        <Text {...type.label} color={color.textMuted} flex={1} minW={0} noOfLines={2}>
+          {label}
+        </Text>
+        {year && (
+          <Text {...type.label} color={color.textMuted} flexShrink={0}>
+            {year}
+          </Text>
+        )}
+      </HStack>
 
-      const ranking = await fetchFullRanking(indicatorCode, year || '2024');
-      setRankingData(ranking);
-    } catch (error) {
-      console.error('Error fetching ranking:', error);
-    } finally {
-      setLoadingRanking(false);
-    }
-  };
-
-  const economicData = [
-    { icon: FaDollarSign, label: 'GDP (Total)', key: 'gdp', value: indicatorsData?.gdp?.value || 'N/A', year: indicatorsData?.gdp?.year, rank: withRank('gdp') },
-    { icon: FaChartLine, label: 'GDP Growth', key: 'gdpGrowth', value: indicatorsData?.gdpGrowth?.value || 'N/A', year: indicatorsData?.gdpGrowth?.year, rank: withRank('gdpGrowth') },
-    {
-      icon: FaHandHoldingUsd,
-      label: 'GDP Per Capita',
-      key: 'gdpPerCapitaCurrent',
-      value: indicatorsData?.gdpPerCapitaCurrent?.value
-        ? `${indicatorsData.gdpPerCapitaCurrent.value.toLocaleString?.() || indicatorsData.gdpPerCapitaCurrent.value}`
-        : 'N/A',
-      year: indicatorsData?.gdpPerCapitaCurrent?.year,
-      rank: withRank('gdpPerCapitaCurrent'),
-    },
-    { icon: FaBalanceScale, label: 'Public Debt (% GDP)', key: 'debtToGDP', value: indicatorsData?.debtToGDP?.value || 'N/A', year: indicatorsData?.debtToGDP?.year, rank: withRank('debtToGDP') },
-    { icon: FaPercent, label: 'Inflation (CPI)', key: 'inflationCPI', value: indicatorsData?.inflationCPI?.value || 'N/A', year: indicatorsData?.inflationCPI?.year, rank: withRank('inflationCPI') },
-    { icon: FaExchangeAlt, label: 'Exchange Rate', key: 'exchangeRate', value: exchange?.label || 'N/A', rank: null },
-  ];
-
-  const socialData = [
-    {
-      icon: FaAward,
-      label: 'Human Development Index (HDI)',
-      key: 'hdi',
-      value: indicatorsData?.hdi?.value
-        ? typeof indicatorsData.hdi.value === 'number'
-          ? indicatorsData.hdi.value.toFixed(3)
-          : indicatorsData.hdi.value
-        : 'N/A',
-      year: indicatorsData?.hdi?.year,
-      rank: withRank('hdi'),
-    },
-    { icon: FaHeartbeat, label: 'Life Expectancy', key: 'lifeExpectancy', value: indicatorsData?.lifeExpectancy?.value || 'N/A', year: indicatorsData?.lifeExpectancy?.year, rank: withRank('lifeExpectancy') },
-    { icon: FaWifi, label: 'Internet Users (%)', key: 'internetUsers', value: indicatorsData?.internetUsers?.value || 'N/A', year: indicatorsData?.internetUsers?.year, rank: withRank('internetUsers') },
-    { icon: FaCity, label: 'Urban Population (%)', key: 'urbanPopulation', value: indicatorsData?.urbanPopulation?.value || 'N/A', year: indicatorsData?.urbanPopulation?.year, rank: withRank('urbanPopulation') },
-    { icon: FaBook, label: 'Literacy Rate', key: 'education', value: indicatorsData?.education?.value || 'N/A', year: indicatorsData?.education?.year, rank: withRank('education') },
-    { icon: FaUsers, label: 'Net Migration', key: 'netMigration', value: indicatorsData?.netMigration?.value || 'N/A', year: indicatorsData?.netMigration?.year, rank: withRank('netMigration') },
-    {
-      icon: FaPrayingHands,
-      label: 'Religion',
-      key: 'religion',
-      value: indicatorsData?.religion?.data ? 'View Distribution' : 'N/A',
-      year: indicatorsData?.religion?.year,
-      rank: null,
-      isDistribution: true,
-      distributionData: indicatorsData?.religion?.data,
-    },
-    {
-      icon: FaUserFriends,
-      label: 'Ethnic Groups',
-      key: 'ethnicGroups',
-      value: indicatorsData?.ethnicGroups?.data ? 'View Distribution' : 'N/A',
-      year: indicatorsData?.ethnicGroups?.year,
-      rank: null,
-      isDistribution: true,
-      distributionData: indicatorsData?.ethnicGroups?.data,
-    },
-  ];
-
-  const infrastructureData = [
-    { icon: FaBolt, label: 'Electricity Access (%)', key: 'accessToEletricity', value: indicatorsData?.accessToEletricity?.value || 'N/A', year: indicatorsData?.accessToEletricity?.year, rank: withRank('accessToEletricity') },
-    { icon: FaHospital, label: 'Health Expenditure (% GDP)', key: 'healthExpenses', value: indicatorsData?.healthExpenses?.value || 'N/A', year: indicatorsData?.healthExpenses?.year, rank: withRank('healthExpenses') },
-  ];
-
-  const weatherDataList = [
-    { icon: FaSun, label: 'Condition', value: weatherData?.description || 'N/A' },
-    { icon: FaThermometerHalf, label: 'Temperature', value: weatherData?.temperature ? `${weatherData.temperature}°C` : 'N/A' },
-    { icon: FaMapMarkedAlt, label: 'Coordinates', value: weatherData?.coord ? `${weatherData.coord.lat.toFixed(2)}, ${weatherData.coord.lon.toFixed(2)}` : 'N/A' },
-  ];
-
-  const dataMap = {
-    economic: economicData,
-    social: socialData,
-    infrastructure: infrastructureData,
-    weather: weatherDataList,
-  };
-  const currentData = dataMap[activeTab];
-
-  const handleOpenDistribution = (title, data) => {
-    setDistributionTitle(title);
-    setDistributionData(data);
-    setIsDistributionModalOpen(true);
-  };
-
-  const StatCard = ({ icon, label, value, tone, rank, year, indicatorKey, isDistribution, distributionData }) => {
-    const style = getRankStyle(rank);
-    const clickable = isDistribution && distributionData;
-
-    return (
-      <Box
-        position="relative"
-        bg={t.surfaceSubtle}
-        border="1px solid"
-        borderColor={t.hairline}
-        borderRadius="12px"
-        p={3.5}
-        overflow="hidden"
-        cursor={clickable ? 'pointer' : 'default'}
-        onClick={clickable ? () => handleOpenDistribution(label, distributionData) : undefined}
-        transition="border-color .2s ease, transform .2s ease, box-shadow .2s ease"
-        _hover={clickable ? { transform: 'translateY(-2px)', boxShadow: t.shadowMd, borderColor: tone.border } : { borderColor: tone.border }}
-        _before={{
-          content: '""',
-          position: 'absolute',
-          top: '-40%',
-          right: '-25%',
-          w: '60%',
-          h: '120%',
-          bg: `radial-gradient(circle at center, ${tone.glow}, transparent 70%)`,
-          opacity: 0.45,
-          pointerEvents: 'none',
-        }}
-      >
-        <HStack spacing={3} align="center" position="relative">
-          <Box
-            w="40px"
-            h="40px"
-            minW="40px"
-            borderRadius="11px"
-            bg={tone.soft}
-            border="1px solid"
-            borderColor={tone.border}
-            color={tone.icon}
-            display="inline-flex"
-            alignItems="center"
-            justifyContent="center"
-            boxShadow={`0 0 0 4px ${tone.soft}`}
-          >
-            <Icon as={icon} boxSize={4.5} />
-          </Box>
-
-          <VStack align="start" spacing={0.5} flex="1" minW={0}>
-            <Text
-              fontFamily={MONO}
-              fontSize="10px"
-              fontWeight="700"
-              letterSpacing="0.08em"
-              textTransform="uppercase"
-              color={t.textMuted}
-              noOfLines={1}
-              maxW="full"
-            >
-              {label}
+      <Flex mt={3} align="baseline" justify="space-between" gap={2} w="full">
+        <Text {...type.data} fontSize={{ base: 'xl', sm: '2xl' }} color={value ? color.text : color.textMuted} noOfLines={1}>
+          {value || '—'}
+        </Text>
+        {interactive && (
+          <HStack spacing={1} color={color.textMuted} flexShrink={0}>
+            <Text {...type.label} color="inherit">
+              {actionLabel}
             </Text>
-            <Text fontFamily={MONO} fontSize="md" fontWeight="700" color={t.text} noOfLines={1} maxW="full" lineHeight="1.25">
-              {value}
-            </Text>
-            {year && (
-              <Text fontFamily={MONO} fontSize="10px" color={t.textMuted}>
-                {`YEAR ${year}`}
-              </Text>
-            )}
-            {clickable && (
-              <Text fontSize="11px" color={tone.icon} fontStyle="italic">
-                Tap to view distribution
-              </Text>
-            )}
-          </VStack>
+            <Icon as={HiChevronRight} boxSize={3.5} />
+          </HStack>
+        )}
+      </Flex>
+      {!value && (
+        <Text {...type.caption} color={color.textMuted} mt={1}>
+          No recent data
+        </Text>
+      )}
 
-          {rank && rank.rank && rank.total && (
-            <Tooltip
-              hasArrow
-              placement="top"
-              label={`Click to see the full ranking — based on ${rank.year || year || 'latest'} World Bank data`}
-            >
-              <HStack
-                spacing={1}
-                px={2.5}
-                py={1}
-                borderRadius="full"
-                bg={style.tone.soft}
-                border="1px solid"
-                borderColor={style.tone.border}
-                color={style.tone.icon}
-                cursor="pointer"
-                flexShrink={0}
-                fontFamily={MONO}
-                fontSize="xs"
-                fontWeight="700"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleOpenRanking(indicatorKey, rank.year || year);
-                }}
-                _hover={{ transform: 'scale(1.05)' }}
-                transition="transform .2s ease"
-              >
-                {style.medal && <Box as="span" lineHeight={1}>{style.medal}</Box>}
-                <Box as="span">{`#${rank.rank}/${rank.total}`}</Box>
+      {rank && <RankLine rank={rank} />}
+
+      {shares && (
+        <VStack align="stretch" spacing={2} mt={3}>
+          {shares.slice(0, 3).map(([name, pct]) => (
+            <Box key={name}>
+              <HStack justify="space-between" mb={1}>
+                <Text {...type.caption} color={color.textSoft} noOfLines={1}>
+                  {name}
+                </Text>
+                <Text {...type.label} color={color.textSoft}>{`${pct.toFixed(1)}%`}</Text>
               </HStack>
-            </Tooltip>
-          )}
-        </HStack>
-      </Box>
-    );
-  };
+              <ToneProgress value={pct} tone="neutral" h="4px" />
+            </Box>
+          ))}
+        </VStack>
+      )}
+    </Panel>
+  );
+};
+IndicatorCard.propTypes = {
+  icon: PropTypes.elementType.isRequired,
+  label: PropTypes.string.isRequired,
+  value: PropTypes.string,
+  year: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  rank: PropTypes.shape({ rank: PropTypes.number, total: PropTypes.number }),
+  shares: PropTypes.array,
+  onOpen: PropTypes.func,
+  actionLabel: PropTypes.string,
+};
+
+/* ─── Drill-down views ────────────────────────────────────────── */
+
+// Sticky, so the way back stays in reach while scrolling a 200-country ranking.
+const DetailHeader = ({ title, meta, onBack }) => (
+  <Box
+    position="sticky"
+    top={{ base: -5, sm: -6 }} // the modal body's top padding
+    zIndex={1}
+    bg={color.surfaceRaised}
+    mt={{ base: -5, sm: -6 }}
+    pt={{ base: 4, sm: 5 }}
+    pb={4}
+    mb={3}
+    borderBottom="1px solid"
+    borderColor={color.hairline}
+  >
+    <ModalButton variant="ghost" size="sm" leftIcon={<HiArrowLeft />} onClick={onBack} ml={-2} mb={2}>
+      All indicators
+    </ModalButton>
+    <Flex align="center" justify="space-between" gap={3} wrap="wrap">
+      <Text {...type.title} fontSize="lg" color={color.text}>
+        {title}
+      </Text>
+      {meta}
+    </Flex>
+  </Box>
+);
+DetailHeader.propTypes = { title: PropTypes.string.isRequired, meta: PropTypes.node, onBack: PropTypes.func.isRequired };
+
+const fetchRanking = async (key, year) => {
+  if (key === 'hdi') {
+    const response = await fetch(buildApiUrl('/api/countries/hdi/ranking'));
+    if (!response.ok) throw new Error(`HDI ranking failed: ${response.status}`);
+    return response.json();
+  }
+  const ranking = await fetchFullRanking(WORLD_BANK_CODES[key], year || '2024');
+  if (!ranking) throw new Error('Ranking unavailable');
+  return ranking;
+};
+
+const RankingView = ({ indicator, countryId, onBack }) => {
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['indicatorRanking', indicator.key, indicator.year],
+    queryFn: () => fetchRanking(indicator.key, indicator.year),
+    staleTime: 24 * 60 * 60 * 1000,
+    retry: 1,
+  });
+
+  // World Bank lists ISO2 codes, the HDI list may use ISO3: match either.
+  const iso2 = countryId?.toUpperCase();
+  const iso3 = iso2 ? countries.alpha2ToAlpha3(iso2) : null;
+  const isCurrent = (row) => [iso2, iso3].includes(String(row.countryCode || '').toUpperCase());
+  const current = data?.ranking?.find(isCurrent);
+
+  const currentRef = useRef(null);
+  useEffect(() => {
+    if (currentRef.current) scrollToCenter(currentRef.current);
+  }, [data]);
 
   return (
     <Box>
-      {/* Header */}
-      <VStack spacing={1} mb={5} textAlign="center">
-        <Text fontFamily={SERIF} fontSize="1.9rem" fontWeight="400" color={t.text} lineHeight="1.05">
-          National Indicators Overview
-        </Text>
-        <Text fontFamily={MONO} fontSize="11px" letterSpacing="0.04em" color={t.textMuted}>
-          World Bank · OpenWeatherMap · Wikipedia
-        </Text>
-      </VStack>
+      <DetailHeader
+        title={indicator.label}
+        onBack={onBack}
+        meta={data?.year && <ToneBadge tone="neutral">{`${data.year} · ${data.total} countries`}</ToneBadge>}
+      />
+      {isLoading ? (
+        <ModalState kind="loading" title="Loading ranking…" />
+      ) : isError || !data?.ranking?.length ? (
+        <ModalState
+          kind="error"
+          title="Ranking unavailable"
+          action={
+            <ModalButton variant="secondary" size="sm" onClick={() => refetch()}>
+              Try again
+            </ModalButton>
+          }
+        >
+          The ranking service didn&apos;t respond.
+        </ModalState>
+      ) : (
+        <Box as="ol" listStyleType="none" m={0} p={0} aria-label={`${indicator.label} ranking`}>
+          {data.ranking.map((row) => {
+            const mine = current && row === current;
+            return (
+              <HStack
+                as="li"
+                key={`${row.position}-${row.countryCode}`}
+                ref={mine ? currentRef : undefined}
+                aria-current={mine ? 'true' : undefined}
+                spacing={3}
+                px={3}
+                py={2.5}
+                borderRadius={radius.md}
+                bg={mine ? color.primarySoftBg : 'transparent'}
+                border="1px solid"
+                borderColor={mine ? color.primarySoftBorder : 'transparent'}
+                borderBottomColor={mine ? color.primarySoftBorder : color.hairline}
+              >
+                <Text {...type.data} fontSize="sm" w="44px" flexShrink={0} color={mine ? color.primary : color.textMuted}>
+                  {`#${row.position}`}
+                </Text>
+                <Text fontSize="sm" fontWeight={mine ? 700 : 500} color={color.text} flex={1} minW={0} noOfLines={1}>
+                  {row.countryName}
+                </Text>
+                <Text {...type.data} fontSize="sm" color={mine ? color.text : color.textSoft} flexShrink={0}>
+                  {row.formattedValue}
+                </Text>
+              </HStack>
+            );
+          })}
+        </Box>
+      )}
+    </Box>
+  );
+};
+RankingView.propTypes = {
+  indicator: PropTypes.shape({ key: PropTypes.string, label: PropTypes.string, year: PropTypes.oneOfType([PropTypes.string, PropTypes.number]) }).isRequired,
+  countryId: PropTypes.string,
+  onBack: PropTypes.func.isRequired,
+};
 
-      {/* Tabs */}
-      <HStack spacing={2} mb={5} justify="center" flexWrap="wrap">
-        {tabs.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
-            <HStack
-              key={tab.id}
-              as="button"
-              onClick={() => setActiveTab(tab.id)}
-              spacing={1.5}
-              px={3.5}
-              py={1.5}
-              borderRadius="full"
-              fontSize="xs"
-              fontWeight="700"
-              bg={isActive ? t.primary : 'transparent'}
-              color={isActive ? atlasColor.textOnBrand : t.textSoft}
-              border="1px solid"
-              borderColor={isActive ? t.primary : t.hairlineStrong}
-              transition="all 0.2s ease"
-              _hover={isActive ? {} : { bg: t.primarySoftBg, color: t.primary, borderColor: t.primary }}
-            >
-              <Icon as={tab.icon} boxSize={3.5} />
-              <Box as="span">{tab.label}</Box>
-            </HStack>
-          );
-        })}
-      </HStack>
+const DistributionView = ({ indicator, onBack }) => (
+  <Box>
+    <DetailHeader
+      title={indicator.label}
+      onBack={onBack}
+      meta={indicator.year && <ToneBadge tone="neutral">{indicator.year}</ToneBadge>}
+    />
+    <VStack align="stretch" spacing={4}>
+      {indicator.shares.map(([name, pct], index) => (
+        <Box key={name}>
+          <HStack justify="space-between" mb={1.5}>
+            <Text fontSize="sm" fontWeight={index === 0 ? 700 : 500} color={color.text}>
+              {name}
+            </Text>
+            <Text {...type.data} fontSize="sm" color={index === 0 ? color.primary : color.textSoft}>
+              {`${pct.toFixed(1)}%`}
+            </Text>
+          </HStack>
+          <ToneProgress value={pct} tone={index === 0 ? 'brand' : 'neutral'} />
+        </Box>
+      ))}
+    </VStack>
+  </Box>
+);
+DistributionView.propTypes = {
+  indicator: PropTypes.shape({ label: PropTypes.string, year: PropTypes.oneOfType([PropTypes.string, PropTypes.number]), shares: PropTypes.array }).isRequired,
+  onBack: PropTypes.func.isRequired,
+};
 
-      {/* Grid */}
+/* ─── Modal body ──────────────────────────────────────────────── */
+
+/** Body of the "Indicators" BaseModal: tabs of indicator cards, with ranking and distribution drill-downs. */
+export default function IndicatorsModal({ countryId, indicatorsData, weatherData, exchange }) {
+  const [tab, setTab] = useState('economy');
+  // Four labelled tabs fit a phone only without their icons.
+  const tabs = useBreakpointValue({ base: TABS.map((t) => ({ ...t, icon: undefined })), sm: TABS }) || TABS;
+  // null = the card list; otherwise the indicator being explored.
+  const [detail, setDetail] = useState(null);
+  const topRef = useRef(null);
+
+  // Drilling in or out starts at the top of the body; a ranking scrolls to the country itself.
+  useEffect(() => {
+    if (detail?.kind !== 'ranking' && topRef.current) scrollToTop(topRef.current);
+  }, [detail]);
+
+  if (detail) {
+    const back = () => setDetail(null);
+    return (
+      <Box ref={topRef}>
+        {detail.kind === 'ranking' ? (
+          <RankingView indicator={detail} countryId={countryId} onBack={back} />
+        ) : (
+          <DistributionView indicator={detail} onBack={back} />
+        )}
+      </Box>
+    );
+  }
+
+  const cards =
+    tab === 'weather'
+      ? [
+          { key: 'condition', label: 'Condition', icon: HiCloud, value: weatherData?.description || null },
+          {
+            key: 'temperature',
+            label: 'Temperature',
+            icon: HiSun,
+            value: weatherData?.temperature != null ? `${Math.round(weatherData.temperature)}°C` : null,
+          },
+          {
+            key: 'coordinates',
+            label: 'Coordinates',
+            icon: HiMapPin,
+            value: weatherData?.coord ? `${weatherData.coord.lat.toFixed(2)}, ${weatherData.coord.lon.toFixed(2)}` : null,
+          },
+        ]
+      : INDICATORS[tab].map((item) => {
+          const entry = indicatorsData?.[item.key];
+          if (item.distribution) {
+            const shares = sortedShares(entry?.data);
+            const [lead] = shares;
+            return {
+              ...item,
+              year: entry?.year,
+              value: lead ? lead[0] : null,
+              shares: shares.length ? shares : null,
+              onOpen: shares.length
+                ? () => setDetail({ kind: 'distribution', label: item.label, year: entry?.year, shares })
+                : undefined,
+              actionLabel: 'All groups',
+            };
+          }
+          const value = formatValue(item.key, entry);
+          const rank = indicatorsData?.rankings?.[item.key];
+          const ranked = rank?.rank && rank?.total ? rank : null;
+          const year = ranked?.year || entry?.year;
+          return {
+            ...item,
+            value,
+            year: entry?.year,
+            rank: ranked,
+            onOpen: ranked ? () => setDetail({ kind: 'ranking', key: item.key, label: item.label, year }) : undefined,
+            actionLabel: 'Ranking',
+          };
+        });
+
+  if (tab === 'economy') {
+    cards.push({ key: 'exchange', label: 'Exchange rate', icon: HiArrowsRightLeft, value: exchange?.label || null });
+  }
+
+  return (
+    <Box ref={topRef}>
+      <Segmented options={tabs} value={tab} onChange={setTab} mb={5} />
+
       <SimpleGrid columns={{ base: 1, md: 2 }} spacing={3}>
-        {currentData.map((item, idx) => {
-          const { key, icon, label, value, rank, year, isDistribution, distributionData } = item;
-          return (
-            <StatCard
-              key={key || idx}
-              icon={icon}
-              label={label}
-              value={value}
-              tone={TONES[TONE_CYCLE[idx % TONE_CYCLE.length]]}
-              rank={rank}
-              year={year}
-              indicatorKey={key}
-              isDistribution={isDistribution}
-              distributionData={distributionData}
-            />
-          );
-        })}
+        {cards.map(({ key, ...card }) => (
+          <IndicatorCard key={key} {...card} />
+        ))}
       </SimpleGrid>
 
-      {/* Footer */}
-      <HStack spacing={1.5} justify="center" mt={6} pt={4} borderTop="1px solid" borderColor={t.hairline}>
-        <Icon as={FaGlobe} color={t.primary} boxSize={3} />
-        <Text fontFamily={MONO} fontSize="10px" letterSpacing="0.04em" color={t.textMuted}>
-          Updated {new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+      <HStack spacing={2} mt={5} color={color.textMuted}>
+        <Icon as={HiGlobeAlt} boxSize={3.5} />
+        <Text {...type.label} color="inherit">
+          {`Source: ${SOURCES[tab]}`}
         </Text>
       </HStack>
-
-      {/* Full Ranking Modal */}
-      <Modal isOpen={isRankingModalOpen} onClose={() => setIsRankingModalOpen(false)} size="xl" scrollBehavior="inside" isCentered>
-        <ModalOverlay bg="rgba(2, 6, 23, 0.55)" backdropFilter="blur(6px)" />
-        <ModalContent bg={t.surfaceSolid} border="1px solid" borderColor={t.hairline} borderRadius="16px" maxH="80vh" overflow="hidden">
-          <ModalHeader
-            fontFamily={SERIF}
-            fontWeight="400"
-            fontSize="1.6rem"
-            color={t.text}
-            borderBottom="1px solid"
-            borderColor={t.hairline}
-          >
-            Full Ranking{' '}
-            <Box as="span" fontFamily={MONO} fontSize="sm" color={t.textMuted}>
-              ({rankingData?.year || 'N/A'})
-            </Box>
-          </ModalHeader>
-          <ModalCloseButton color={t.textMuted} borderRadius="10px" _hover={{ bg: t.surfaceSubtle, color: t.text }} />
-          <ModalBody pb={6}>
-            {loadingRanking ? (
-              <VStack py={10} spacing={4}>
-                <Spinner size="lg" color={t.primary} thickness="3px" speed="0.7s" />
-                <Text fontFamily={MONO} fontSize="xs" letterSpacing="0.08em" textTransform="uppercase" color={t.textMuted}>
-                  Loading ranking…
-                </Text>
-              </VStack>
-            ) : rankingData && rankingData.ranking ? (
-              <Box>
-                <Text fontFamily={MONO} fontSize="xs" color={t.textMuted} mb={4}>
-                  {`Total countries: ${rankingData.total}`}
-                </Text>
-                <Box overflowY="auto" maxH="50vh">
-                  <Table variant="unstyled" size="sm">
-                    <Thead position="sticky" top={0} bg={t.surfaceSolid} zIndex={1}>
-                      <Tr>
-                        <Th fontFamily={MONO} color={t.textMuted} borderColor={t.hairline}>Rank</Th>
-                        <Th fontFamily={MONO} color={t.textMuted} borderColor={t.hairline}>Country</Th>
-                        <Th fontFamily={MONO} color={t.textMuted} borderColor={t.hairline} isNumeric>Value</Th>
-                      </Tr>
-                    </Thead>
-                    <Tbody>
-                      {rankingData.ranking.slice(0, 50).map((item) => {
-                        const top = item.position <= 3;
-                        return (
-                          <Tr key={item.position || item.countryCode || Math.random()} _hover={{ bg: t.surfaceSubtle }}>
-                            <Td borderColor={t.hairline}>
-                              <HStack spacing={2}>
-                                {item.position === 1 && <span>🥇</span>}
-                                {item.position === 2 && <span>🥈</span>}
-                                {item.position === 3 && <span>🥉</span>}
-                                <Text fontFamily={MONO} fontWeight={top ? '700' : '400'} color={top ? t.primary : t.textSoft}>
-                                  {`#${item.position}`}
-                                </Text>
-                              </HStack>
-                            </Td>
-                            <Td borderColor={t.hairline}>
-                              <Text fontWeight={top ? '700' : '500'} color={t.text}>
-                                {item.countryName}
-                              </Text>
-                            </Td>
-                            <Td borderColor={t.hairline} isNumeric>
-                              <Text fontFamily={MONO} fontWeight={top ? '700' : '400'} color={t.textSoft}>
-                                {item.formattedValue}
-                              </Text>
-                            </Td>
-                          </Tr>
-                        );
-                      })}
-                    </Tbody>
-                  </Table>
-                  {rankingData.ranking.length > 50 && (
-                    <Text fontFamily={MONO} fontSize="11px" color={t.textMuted} mt={4} textAlign="center">
-                      {`Showing top 50 of ${rankingData.total} countries`}
-                    </Text>
-                  )}
-                </Box>
-              </Box>
-            ) : (
-              <Box textAlign="center" py={10}>
-                <Text color={t.textSoft}>Failed to load ranking. Please try again.</Text>
-              </Box>
-            )}
-          </ModalBody>
-        </ModalContent>
-      </Modal>
-
-      {/* Distribution Modal (Religion / Ethnic Groups) */}
-      <Modal isOpen={isDistributionModalOpen} onClose={() => setIsDistributionModalOpen(false)} size="lg" scrollBehavior="inside" isCentered>
-        <ModalOverlay bg="rgba(2, 6, 23, 0.55)" backdropFilter="blur(6px)" />
-        <ModalContent bg={t.surfaceSolid} border="1px solid" borderColor={t.hairline} borderRadius="16px" maxH="80vh" overflow="hidden">
-          <ModalHeader fontFamily={SERIF} fontWeight="400" fontSize="1.6rem" color={t.text} borderBottom="1px solid" borderColor={t.hairline}>
-            {distributionTitle} Distribution
-          </ModalHeader>
-          <ModalCloseButton color={t.textMuted} borderRadius="10px" _hover={{ bg: t.surfaceSubtle, color: t.text }} />
-          <ModalBody pb={6}>
-            {distributionData ? (
-              <VStack spacing={4} align="stretch">
-                {Object.entries(distributionData)
-                  .sort((a, b) => b[1] - a[1])
-                  .map(([name, percentage], idx) => {
-                    const tone = TONES[TONE_CYCLE[idx % TONE_CYCLE.length]];
-                    const pct = typeof percentage === 'number' ? percentage : parseFloat(percentage) || 0;
-                    return (
-                      <Box key={name}>
-                        <HStack justify="space-between" mb={1.5}>
-                          <Text fontSize="sm" fontWeight="600" color={t.text}>
-                            {name}
-                          </Text>
-                          <Text fontFamily={MONO} fontSize="sm" fontWeight="700" color={tone.icon}>
-                            {`${pct.toFixed(1)}%`}
-                          </Text>
-                        </HStack>
-                        <Box w="100%" h="10px" bg={t.surfaceSubtle} border="1px solid" borderColor={t.hairline} borderRadius="full" overflow="hidden">
-                          <Box h="100%" bg={tone.icon} width={`${pct}%`} transition="width 0.6s ease" borderRadius="full" />
-                        </Box>
-                      </Box>
-                    );
-                  })}
-              </VStack>
-            ) : (
-              <Text color={t.textSoft}>No data available</Text>
-            )}
-          </ModalBody>
-        </ModalContent>
-      </Modal>
     </Box>
   );
 }
+
+IndicatorsModal.propTypes = {
+  countryId: PropTypes.string,
+  indicatorsData: PropTypes.object,
+  weatherData: PropTypes.shape({
+    description: PropTypes.string,
+    temperature: PropTypes.number,
+    coord: PropTypes.shape({ lat: PropTypes.number, lon: PropTypes.number }),
+  }),
+  exchange: PropTypes.shape({ label: PropTypes.string }),
+};

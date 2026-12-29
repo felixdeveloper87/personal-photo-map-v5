@@ -295,7 +295,7 @@ const formatGDP = (value) => {
   if (num >= 1_000_000_000_000) return `$${(num / 1_000_000_000_000).toFixed(2)} Trillion`;
   if (num >= 1_000_000_000) return `$${(num / 1_000_000_000).toFixed(2)} Billion`;
   if (num >= 1_000_000) return `$${(num / 1_000_000).toFixed(2)} Million`;
-  return `$${num.toLocaleString('en-US')}`;
+  return `$${num.toLocaleString('en-US', { maximumFractionDigits: 0 })}`; // $10,378, not $10,377.589
 };
 
 // Formatar valor baseado no tipo de indicador

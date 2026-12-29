@@ -23,7 +23,7 @@ function coordinates({ latitude, longitude }) {
 }
 
 export default function HeroHeader({
-  countryId, countryInfo, weatherData, exchange, onCycleBaseCurrency, indicatorsData, factbookData,
+  countryId, countryInfo, weatherData, exchange, onCycleBaseCurrency, indicatorsData,
 }) {
   const navigate = useNavigate();
   const modal = useDisclosure();
@@ -120,9 +120,9 @@ export default function HeroHeader({
         </div>
       </Collapse>
 
-      <BaseModal isOpen={modal.isOpen} onClose={modal.onClose} title="Detailed Indicators" icon={HiChartBar} size="2xl">
-        <IndicatorsModal indicatorsData={indicatorsData} weatherData={weatherData} exchange={exchange}
-          countryInfo={countryInfo} factbookData={factbookData} />
+      <BaseModal isOpen={modal.isOpen} onClose={modal.onClose} eyebrow={name} title="Indicators" icon={HiChartBar}
+        size={{ base: 'full', sm: 'xl', md: '2xl' }}>
+        <IndicatorsModal countryId={countryId} indicatorsData={indicatorsData} weatherData={weatherData} exchange={exchange} />
       </BaseModal>
     </Box>
   );
@@ -140,5 +140,4 @@ HeroHeader.propTypes = {
   exchange: PropTypes.shape({ label: PropTypes.string }),
   onCycleBaseCurrency: PropTypes.func.isRequired,
   indicatorsData: PropTypes.shape({ gdpPerCapitaCurrent: PropTypes.object, lifeExpectancy: PropTypes.object }),
-  factbookData: PropTypes.object,
 };

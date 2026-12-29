@@ -9,7 +9,7 @@ import { fetchWorldBankIndicators } from '../../../data/worldBankService';
 import HeroHeader from './HeroHeader';
 import PhotoManager from '../photos/PhotoManager';
 import LoadingState from './LoadingState';
-import { fetchCountryData, fetchWeatherData, fetchExchangeRates, fetchFactbookData } from './services';
+import { fetchCountryData, fetchWeatherData, fetchExchangeRates } from './services';
 import useBaseCurrency, { formatExchange } from './useBaseCurrency';
 
 const COUNTRY_ID_RE = /^[a-z]{2}$/i;
@@ -53,13 +53,6 @@ const CountryDetails = () => {
     staleTime: 60 * 60 * 1000,
   });
 
-  const { data: factbookData } = useQuery({
-    queryKey: ['factbook', countryId],
-    queryFn: () => fetchFactbookData(countryId),
-    enabled: isValidId,
-    staleTime: 5 * 60 * 1000,
-    retry: false,
-  });
 
   const { data: indicatorsData } = useQuery({
     queryKey: ['worldBank', countryId],
@@ -151,7 +144,6 @@ const CountryDetails = () => {
           exchange={exchange}
           onCycleBaseCurrency={cycleBase}
           indicatorsData={indicatorsData}
-          factbookData={factbookData}
         />
 
         <Box mt={{ base: 6, md: 8 }}>
