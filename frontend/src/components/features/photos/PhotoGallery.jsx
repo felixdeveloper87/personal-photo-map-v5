@@ -1,10 +1,9 @@
-import React, { useState, useEffect, useRef, memo, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, memo, useCallback, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import {
   Box,
   Image,
   useDisclosure,
-  Flex,
   Text,
   VStack,
   SimpleGrid,
@@ -17,9 +16,9 @@ import {
 } from '@chakra-ui/react';
 import { IoCheckmark, IoDownload } from 'react-icons/io5';
 import { FaDownload } from 'react-icons/fa';
-import { HiCheck, HiPhoto, HiSquares2X2 } from 'react-icons/hi2';
+import { HiPhoto } from 'react-icons/hi2';
 import ModalButton from '../../modals/ModalButton';
-import { Chip, ModalState, ToneBadge } from '../../modals/ModalKit';
+import { ModalState, ToneBadge } from '../../modals/ModalKit';
 import { color as atlas, shadow, tones, type } from '../../../design/tokens';
 import countries from 'i18n-iso-countries';
 import en from 'i18n-iso-countries/langs/en.json';
@@ -78,7 +77,6 @@ const PhotoGallery = memo(function PhotoGallery({
   isSelectionMode = false,
   toggleSelectionMode,
   handleImageSelection,
-  isImageSelected,       // (legacy) mantido para compat, mas a UI usa selectedSet abaixo
   onSelectAll,           // selecionar todos do conjunto mostrado
   onClearSelection,      // limpar seleção
 }) {
@@ -91,7 +89,6 @@ const PhotoGallery = memo(function PhotoGallery({
   // Drag-to-select state
   const [isDragging, setIsDragging] = useState(false);
   const [dragStartIndex, setDragStartIndex] = useState(null);
-  const dragAreaRef = useRef(null);
   const [imageLoadStates, setImageLoadStates] = useState(new Map());
 
   // Image cache hook
@@ -248,168 +245,152 @@ const PhotoGallery = memo(function PhotoGallery({
         }}
       />
 
-      {/* Selection Controls - Only show if toggleSelectionMode is provided */}
-      {toggleSelectionMode && (
-      <Box mb={4}>
-        <Flex justify="space-between" align="center" maxW="2600px" mx="auto" px={{ base: 3, md: 6 }}>
-          <VStack alignItems={{ base: 'stretch', md: 'flex-start' }} spacing={{ base: 2, md: 3 }} flex={1}>
-            <Chip
-              isActive={isSelectionMode}
-              onClick={() => toggleSelectionMode?.()}
-              icon={isSelectionMode ? HiCheck : HiSquares2X2}
-              alignSelf={{ base: 'stretch', md: 'flex-start' }}
-            >
-              {isSelectionMode ? 'Exit selection' : 'Select photos'}
-            </Chip>
+      {toggleSelectionMode && isSelectionMode && (
+        <Box mb={4}>
+          <VStack spacing={{ base: 2, md: 3 }} align="stretch" w="full">
+            <HStack spacing={2} wrap="wrap">
+              <Tooltip label="Select all photos currently visible" hasArrow>
+                <ModalButton variant="ghost" size="sm" onClick={() => onSelectAll?.(images)} color={atlas.primary}>
+                  Select all ({total})
+                </ModalButton>
+              </Tooltip>
 
-            {isSelectionMode && (
-              <VStack spacing={{ base: 2, md: 3 }} align="stretch" w="full">
-                <HStack spacing={2} wrap="wrap">
-                  <Tooltip label="Select all photos currently visible" hasArrow>
-                    <ModalButton variant="ghost" size="sm" onClick={() => onSelectAll?.(images)} color={atlas.primary}>
-                      Select all ({total})
-                    </ModalButton>
-                  </Tooltip>
+              <Tooltip label="Clear current selection" hasArrow>
+                <ModalButton variant="ghost" size="sm" onClick={() => onClearSelection?.()}>
+                  Unselect all
+                </ModalButton>
+              </Tooltip>
+            </HStack>
 
-                  <Tooltip label="Clear current selection" hasArrow>
-                    <ModalButton variant="ghost" size="sm" onClick={() => onClearSelection?.()}>
-                      Unselect all
-                    </ModalButton>
-                  </Tooltip>
-                </HStack>
+            <HStack spacing={2} flexWrap="wrap">
+              <ToneBadge tone="brand" alignSelf="center">
+                {selectedCount} selected
+              </ToneBadge>
 
-                <HStack spacing={2} flexWrap="wrap">
-                  <ToneBadge tone="brand" alignSelf="center">
-                    {selectedCount} selected
-                  </ToneBadge>
+              {/* Download Selected Button */}
+              <ModalButton
+                onClick={async () => {
+                  try {
+                    // Get selected images
+                    const selectedImages = images.filter(img => selectedSet.has(String(img.id)));
 
-                  {/* Download Selected Button */}
-                  <ModalButton
-                    onClick={async () => {
+                    if (selectedImages.length === 0) {
+                      toast({
+                        title: 'No images selected',
+                        description: 'Please select images to download',
+                        status: 'warning',
+                        duration: 2000,
+                        isClosable: true,
+                      });
+                      return;
+                    }
+
+                    // Check if mobile and Web Share API is supported
+                    const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+
+                    toast({
+                      title: 'Downloading...',
+                      description: `Preparing ${selectedImages.length} image(s)`,
+                      status: 'info',
+                      duration: 2000,
+                      isClosable: true,
+                    });
+
+                    // Download each image
+                    for (let i = 0; i < selectedImages.length; i++) {
+                      const image = selectedImages[i];
+
                       try {
-                        // Get selected images
-                        const selectedImages = images.filter(img => selectedSet.has(String(img.id)));
+                        const response = await fetch(image.url);
+                        const blob = await response.blob();
 
-                        if (selectedImages.length === 0) {
-                          toast({
-                            title: 'No images selected',
-                            description: 'Please select images to download',
-                            status: 'warning',
-                            duration: 2000,
-                            isClosable: true,
-                          });
-                          return;
-                        }
-
-                        // Check if mobile and Web Share API is supported
-                        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-
-                        toast({
-                          title: 'Downloading...',
-                          description: `Preparing ${selectedImages.length} image(s)`,
-                          status: 'info',
-                          duration: 2000,
-                          isClosable: true,
-                        });
-
-                        // Download each image
-                        for (let i = 0; i < selectedImages.length; i++) {
-                          const image = selectedImages[i];
-
+                        // Use Web Share API for mobile devices (iOS and Android)
+                        if (isMobile && navigator.share && navigator.canShare && i === 0) {
                           try {
-                            const response = await fetch(image.url);
-                            const blob = await response.blob();
+                            const file = new File([blob], `image-${image.id}.jpg`, { type: blob.type });
 
-                            // Use Web Share API for mobile devices (iOS and Android)
-                            if (isMobile && navigator.share && navigator.canShare && i === 0) {
-                              try {
-                                const file = new File([blob], `image-${image.id}.jpg`, { type: blob.type });
-
-                                if (navigator.canShare({ files: [file] })) {
-                                  // For multiple images, only share first one via Web Share API
-                                  // Others will use standard download
-                                  if (selectedImages.length === 1) {
-                                    await navigator.share({
-                                      files: [file],
-                                      title: 'Photo',
-                                    });
-                                    continue;
-                                  }
-                                }
-                              } catch (shareError) {
-                                if (shareError.name === 'AbortError') {
-                                  // User cancelled, skip this download
-                                  continue;
-                                }
-                                // Continue to standard download if share fails
+                            if (navigator.canShare({ files: [file] })) {
+                              // For multiple images, only share first one via Web Share API
+                              // Others will use standard download
+                              if (selectedImages.length === 1) {
+                                await navigator.share({
+                                  files: [file],
+                                  title: 'Photo',
+                                });
+                                continue;
                               }
                             }
-
-                            // Standard download for desktop or subsequent images
-                            const url = window.URL.createObjectURL(blob);
-                            const link = document.createElement('a');
-                            link.href = url;
-                            link.download = `image-${image.id}.jpg`;
-                            document.body.appendChild(link);
-                            link.click();
-
-                            // Clean up
-                            document.body.removeChild(link);
-                            window.URL.revokeObjectURL(url);
-
-                            // Add small delay between downloads to avoid overwhelming the browser
-                            if (i < selectedImages.length - 1) {
-                              await new Promise(resolve => setTimeout(resolve, 100));
+                          } catch (shareError) {
+                            if (shareError.name === 'AbortError') {
+                              // User cancelled, skip this download
+                              continue;
                             }
-                          } catch (err) {
-                            console.error(`Failed to download image ${image.id}:`, err);
+                            // Continue to standard download if share fails
                           }
                         }
 
-                        toast({
-                          title: 'Download complete',
-                          description: `Successfully downloaded ${selectedImages.length} image(s)`,
-                          status: 'success',
-                          duration: 3000,
-                          isClosable: true,
-                        });
-                      } catch (error) {
-                        console.error('Download error:', error);
-                        toast({
-                          title: 'Download failed',
-                          description: 'Could not download the images',
-                          status: 'error',
-                          duration: 3000,
-                          isClosable: true,
-                        });
-                      }
-                    }}
-                    isDisabled={selectedCount === 0}
-                    variant="secondary"
-                    size="sm"
-                    leftIcon={<FaDownload />}
-                  >
-                    Download selected
-                  </ModalButton>
+                        // Standard download for desktop or subsequent images
+                        const url = window.URL.createObjectURL(blob);
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.download = `image-${image.id}.jpg`;
+                        document.body.appendChild(link);
+                        link.click();
 
-                  <DeleteButton
-                    onClick={() => onDeleteSelectedImages?.(selectedImageIds)}
-                    isDisabled={selectedCount === 0}
-                    size="sm"
-                    h="36px"
-                  >
-                    Delete selected
-                  </DeleteButton>
-                </HStack>
-              </VStack>
-            )}
+                        // Clean up
+                        document.body.removeChild(link);
+                        window.URL.revokeObjectURL(url);
+
+                        // Add small delay between downloads to avoid overwhelming the browser
+                        if (i < selectedImages.length - 1) {
+                          await new Promise(resolve => setTimeout(resolve, 100));
+                        }
+                      } catch (err) {
+                        console.error(`Failed to download image ${image.id}:`, err);
+                      }
+                    }
+
+                    toast({
+                      title: 'Download complete',
+                      description: `Successfully downloaded ${selectedImages.length} image(s)`,
+                      status: 'success',
+                      duration: 3000,
+                      isClosable: true,
+                    });
+                  } catch (error) {
+                    console.error('Download error:', error);
+                    toast({
+                      title: 'Download failed',
+                      description: 'Could not download the images',
+                      status: 'error',
+                      duration: 3000,
+                      isClosable: true,
+                    });
+                  }
+                }}
+                isDisabled={selectedCount === 0}
+                variant="secondary"
+                size="sm"
+                leftIcon={<FaDownload />}
+              >
+                Download selected
+              </ModalButton>
+
+              <DeleteButton
+                onClick={() => onDeleteSelectedImages?.(selectedImageIds)}
+                isDisabled={selectedCount === 0}
+                size="sm"
+                h="36px"
+              >
+                Delete selected
+              </DeleteButton>
+            </HStack>
           </VStack>
-        </Flex>
-      </Box>
+        </Box>
       )}
 
       {/* Grid */}
-      <Box maxW="2600px" mx="auto" px={{ base: 1, sm: 4, md: 6, lg: 8 }}>
+      <Box maxW="2600px" mx="auto" px={toggleSelectionMode ? 0 : { base: 1, sm: 4, md: 6, lg: 8 }}>
         <SimpleGrid
           columns={{ base: 3, sm: 3, md: 4, lg: 5, xl: 6, '2xl': 8 }}
           spacing={{ base: 2, sm: 3, md: 3, lg: 4, xl: 5 }}
@@ -462,8 +443,8 @@ const PhotoGallery = memo(function PhotoGallery({
                   role="group"
                   aria-label={`Image from ${countryName}`}
                   onClick={() => handleImageClick(index)}
-                  onMouseDown={(e) => isSelectionMode && !isDragging && handleDragStart(index)}
-                  onMouseEnter={(e) => isSelectionMode && handleDragMove(index)}
+                  onMouseDown={() => isSelectionMode && !isDragging && handleDragStart(index)}
+                  onMouseEnter={() => isSelectionMode && handleDragMove(index)}
                   onMouseUp={() => handleDragEnd()}
                   onMouseLeave={() => handleDragEnd()}
                 >
@@ -765,7 +746,6 @@ PhotoGallery.propTypes = {
   isSelectionMode: PropTypes.bool,
   toggleSelectionMode: PropTypes.func,
   handleImageSelection: PropTypes.func,
-  isImageSelected: PropTypes.func,
   onSelectAll: PropTypes.func,
   onClearSelection: PropTypes.func,
 };

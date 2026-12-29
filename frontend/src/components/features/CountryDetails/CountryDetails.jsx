@@ -61,7 +61,7 @@ const CountryDetails = () => {
     retry: false,
   });
 
-  const { data: indicatorsData, isLoading: indicatorsLoading } = useQuery({
+  const { data: indicatorsData } = useQuery({
     queryKey: ['worldBank', countryId],
     queryFn: () => fetchWorldBankIndicators(countryId),
     enabled: isValidId,
@@ -76,7 +76,7 @@ const CountryDetails = () => {
 
   const handleUploadSuccess = useCallback(async () => {
     await Promise.all(
-      ['allImages', 'years', 'albums', 'userPhotos'].map((key) =>
+      ['allImages', 'images', 'years', 'albums'].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key, countryId] })
       )
     );
@@ -137,11 +137,11 @@ const CountryDetails = () => {
   return (
     <Box bg={t.bg} minH="100vh" className="country-details-page">
       <Box
-        px={{ base: 3, sm: 4, lg: 6 }}
+        px={{ base: 4, sm: 6, xl: 10 }}
         pt={{ base: 3, md: 5 }}
         pb={{ base: 8, md: 10 }}
         position="relative"
-        maxW={{ base: '100%', lg: '1500px', '2xl': '1680px' }}
+        maxW="1440px"
         mx="auto"
       >
         <HeroHeader
@@ -151,12 +151,10 @@ const CountryDetails = () => {
           exchange={exchange}
           onCycleBaseCurrency={cycleBase}
           indicatorsData={indicatorsData}
-          indicatorsLoading={indicatorsLoading}
           factbookData={factbookData}
-          onUploadSuccess={handleUploadSuccess}
         />
 
-        <Box mt={{ base: 3, md: 4 }}>
+        <Box mt={{ base: 6, md: 8 }}>
           <PhotoManager countryId={countryId} onUploadSuccess={handleUploadSuccess} />
         </Box>
       </Box>

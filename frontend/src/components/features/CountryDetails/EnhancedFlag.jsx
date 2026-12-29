@@ -1,113 +1,60 @@
-import { useCallback, useState } from 'react';
-import { Box, Icon, Text } from '@chakra-ui/react';
+import { useState } from 'react';
+import PropTypes from 'prop-types';
+import { Box, Icon } from '@chakra-ui/react';
 import Flag from 'react-world-flags';
 import { FaGlobe } from 'react-icons/fa';
 import countries from 'i18n-iso-countries';
 import { getCachedFlag, normalizeCountryCode } from '../../../utils/flagNormalizer';
-import { useLandingTokens } from '../landing/landingUI';
 
-/**
- * Country flag that is never cropped, at any size.
- *
- * Flags have very different aspect ratios (Switzerland 1:1, Qatar 11:28, Nepal isn't even
- * rectangular), so the flag is always rendered with `object-fit: contain` and fills whatever
- * box the parent gives it. With `backdrop`, the leftover space is filled by a blurred copy of
- * the same flag, so letterboxing reads as intentional instead of empty bars.
- */
-const EnhancedFlag = ({ countryCode, backdrop = false }) => {
-  const t = useLandingTokens();
-  const [flagError, setFlagError] = useState(false);
-  const [fallbackImage, setFallbackImage] = useState(null);
+// The overview reserves a 1.6:1 slot. Aim for the same visible area across
+// flag shapes, then cap both dimensions to keep the entire silhouette inside.
+function balanceFlag({ currentTarget: image }) {
+  const ratio = image.naturalWidth / image.naturalHeight;
+  if (!Number.isFinite(ratio) || ratio <= 0) return;
+  const width = Math.sqrt(ratio);
+  image.style.width = Math.min(100, width / 1.6 * 100) + '%';
+  image.style.height = Math.min(100, 100 / width) + '%';
+}
 
-  const correctedCode = normalizeCountryCode(countryCode);
-  const countryName = countries.getName(countryCode || '', 'en') || countryCode;
-  const alt = `Flag of ${countryName}`;
-
-  const handleFlagError = useCallback(async () => {
-    if (flagError) return;
-    setFlagError(true);
-    try {
-      const altFlag = await getCachedFlag(countryCode, { preferFormat: 'png', maxRetries: 2, timeout: 3000 });
-      if (altFlag) {
-        setFallbackImage(altFlag);
-        setFlagError(false);
-      }
-    } catch (error) {
-      console.debug('Flag fallback failed:', error.message);
-    }
-  }, [countryCode, flagError]);
-
-  if (flagError && !fallbackImage) {
-    return (
-      <Box
-        w="100%"
-        h="100%"
-        display="flex"
-        flexDirection="column"
-        alignItems="center"
-        justifyContent="center"
-        gap={1}
-        color={t.textMuted}
-        role="img"
-        aria-label={`${alt} (not available)`}
-      >
-        <Icon as={FaGlobe} boxSize={{ base: 6, md: 10 }} opacity={0.7} />
-        {backdrop && (
-          <Text fontSize={{ base: 'xs', md: 'sm' }} fontWeight="600" letterSpacing="0.06em">
-            {countryCode}
-          </Text>
-        )}
-      </Box>
-    );
-  }
-
-  // Same element for the sharp flag and its blurred backdrop.
-  const renderFlag = (sx, extraProps = {}) =>
-    fallbackImage ? (
-      <Box as="img" src={fallbackImage} alt={alt} onError={() => setFallbackImage(null)} sx={sx} {...extraProps} />
-    ) : (
-      <Box as={Flag} code={correctedCode} alt={alt} onError={handleFlagError} sx={sx} {...extraProps} />
-    );
-
-  return (
-    <Box position="relative" w="100%" h="100%" overflow="hidden">
-      {backdrop &&
-        renderFlag(
-          {
-            position: 'absolute',
-            inset: '-15%',
-            width: '130%',
-            height: '130%',
-            objectFit: 'cover',
-            filter: 'blur(32px) saturate(1.3)',
-            opacity: 0.35,
-            pointerEvents: 'none',
-          },
-          { 'aria-hidden': true, alt: '', onError: undefined }
-        )}
-
-      <Box
-        position="relative"
-        w="100%"
-        h="100%"
-        p={backdrop ? { base: 4, sm: 5, md: 6, lg: 7 } : 0}
-        display="flex"
-        alignItems="center"
-        justifyContent="center"
-      >
-        {renderFlag({
-          display: 'block',
-          width: '100%',
-          height: '100%',
-          objectFit: 'contain',
-          objectPosition: 'center',
-          // drop-shadow follows the visible flag pixels, so it hugs the real shape
-          // even with letterboxing (a box-shadow would outline the whole box).
-          filter: backdrop ? 'drop-shadow(0 10px 24px rgba(0,0,0,0.45))' : 'none',
-        })}
-      </Box>
+export default function EnhancedFlag({ countryCode, balanced = false }) {
+  const code = normalizeCountryCode(countryCode);
+  const [fallback, setFallback] = useState(null);
+  const alt = 'Flag of ' + (countries.getName(code || '', 'en') || code);
+  const unavailable = (
+    <Box role="img" aria-label={alt + ' (not available)'} color="inherit" display="grid" placeItems="center" h="full">
+      <Icon as={FaGlobe} boxSize={balanced ? 10 : '1em'} />
     </Box>
   );
-};
 
-export default EnhancedFlag;
+  async function tryFallback() {
+    setFallback({ code });
+    try {
+      const url = await getCachedFlag(code, { preferFormat: 'png', maxRetries: 2, timeout: 3000 });
+      if (url) setFallback({ code, url });
+    } catch {
+      // Leave the accessible placeholder in place.
+    }
+  }
+
+  const props = {
+    alt,
+    onLoad: balanced ? balanceFlag : undefined,
+    style: { width: '100%', height: '100%', display: 'block', objectFit: 'contain', objectPosition: 'center' },
+  };
+
+  return (
+    <Box w="full" h="full" display="grid" placeItems="center"
+      sx={{ gridTemplateRows: 'minmax(0, 1fr)', gridTemplateColumns: 'minmax(0, 1fr)' }}>
+      {fallback?.code === code ? (
+        fallback.url ? <img {...props} src={fallback.url} onError={() => setFallback({ code })} /> : unavailable
+      ) : (
+        <Flag key={code} {...props} code={code} onError={tryFallback} fallback={unavailable} />
+      )}
+    </Box>
+  );
+}
+
+EnhancedFlag.propTypes = {
+  countryCode: PropTypes.string.isRequired,
+  balanced: PropTypes.bool,
+};

@@ -1,8 +1,9 @@
-import React, { useContext, useState, useEffect, useMemo } from 'react';
+import PropTypes from 'prop-types';
+import { useContext, useState, useEffect, useMemo } from 'react';
 import PhotoGallery from './PhotoGallery';
+import AddPhotosButton from '../CountryDetails/AddPhotosButton';
 import JourneyStarterSection from '../CountryDetails/JourneyStarterSection';
 import { CountriesContext } from '../../../context/CountriesContext';
-import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../../../context/AuthContext';
 import { ConfirmDialog } from '../../ui/ConfirmDialog';
 import LoginModal from '../../modals/LoginModal';
@@ -51,7 +52,6 @@ import {
   AlbumSelectableButton,
 } from '../../ui/buttons/SelectableButtons';
 import VideoGeneratorButton from './VideoGeneratorButton';
-import CacheStatus from '../../ui/CacheStatus';
 
 const getAuthHeaders = () => {
   const token = localStorage.getItem('token');
@@ -105,7 +105,6 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
   const queryClient = useQueryClient();
   const { isPremium } = useContext(AuthContext);
   const { refreshCountriesWithPhotos, triggerMapUpdate } = useContext(CountriesContext);
-  const navigate = useNavigate();
 
   // Trata 401/expiração de sessão
   const handleAuthError = async (response, toastInstance) => {
@@ -181,9 +180,6 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
     });
   };
 
-  const isImageSelected = (imageId) =>
-    selectedImageIds.some((id) => String(id) === String(imageId));
-
   const handleImageSelection = (imageId) => {
     const key = String(imageId);
     setSelectedImageIds((prev) =>
@@ -204,7 +200,6 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
   /* ---------------- useQuery ---------------- */
   const {
     data: yearsData = [],
-    isLoading: isLoadingYears,
   } = useQuery({
     queryKey: ['years', countryId],
     queryFn: () => fetchYears(countryId, toast, handleAuthError),
@@ -372,11 +367,6 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
     );
   };
 
-  const handleDeleteMultipleImages = (ids) => {
-    if (!ids?.length) return showWarningToast(toast, 'Please select at least one image.');
-    onDeleteConfirmOpen();
-  };
-
   const handleDeleteAlbum = (albumId) => {
     if (!albumId) return;
     onDeleteAlbumOpen();
@@ -475,16 +465,28 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
       <Box position="relative" zIndex={1}>
       {/* Controles / Filtros */}
       <Box mb={4}>
-        {allImages.length === 0 && (
+        {!isLoadingAllImages && allImages.length > 0 && (
+          <Flex justify="space-between" align="center" gap={3} wrap="wrap" mb={4}>
+            <Text as="h2" {...type.display} color={atlas.text}>
+              Photos <Text as="span" fontSize="md" fontFamily="inherit" color={atlas.textSoft}>({allImages.length})</Text>
+            </Text>
+            <Flex gap={2} align="center" wrap="wrap">
+              <ModalButton size="sm" variant="ghost" aria-pressed={isSelectionMode} onClick={toggleSelectionMode}>
+                {isSelectionMode ? 'Exit selection' : 'Select photos'}
+              </ModalButton>
+              <AddPhotosButton countryId={countryId} onUploadSuccess={onUploadSuccess} />
+            </Flex>
+          </Flex>
+        )}
+        {!isLoadingAllImages && allImages.length === 0 && (
           <JourneyStarterSection countryId={countryId} onUploadSuccess={onUploadSuccess} />
         )}
 
         {allImages.length > 0 && (
           <Wrap
             spacing={{ base: 2, sm: 3, md: 3 }}
-            justify="center"
+            justify="flex-start"
             align="center"
-            px={{ base: 2, sm: 3, md: 4 }}
           >
             {/* Anos */}
             {sortedYearsData.map((year) => (
@@ -598,11 +600,6 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
         )}
       </Box>
 
-      {/* Cache Status */}
-      {/* <Box mb={4} px={{ base: 2, sm: 3, md: 4 }}>
-        <CacheStatus />
-      </Box> */}
-
       {/* Listagem de imagens */}
       {((selectedYear || selectedAlbum || showAllSelected) && isLoadingImages) ||
       (!(selectedYear || selectedAlbum || showAllSelected) && isLoadingAllImages) ? (
@@ -616,7 +613,6 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
             isSelectionMode={isSelectionMode}
             toggleSelectionMode={toggleSelectionMode}
             handleImageSelection={handleImageSelection}
-            isImageSelected={isImageSelected}
             onSelectAll={(list) => selectAllFrom(list)}     // NEW: select all (lista filtrada)
             onClearSelection={clearSelection}               // NEW: unselect all
           />
@@ -636,7 +632,6 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
             isSelectionMode={isSelectionMode}
             toggleSelectionMode={toggleSelectionMode}
             handleImageSelection={handleImageSelection}
-            isImageSelected={isImageSelected}
             onSelectAll={(list) => selectAllFrom(list)}     // NEW
             onClearSelection={clearSelection}               // NEW
           />
@@ -773,5 +768,9 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
   );
 };
 
-export default PhotoManager;
+PhotoManager.propTypes = {
+  countryId: PropTypes.string.isRequired,
+  onUploadSuccess: PropTypes.func,
+};
 
+export default PhotoManager;

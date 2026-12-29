@@ -1,0 +1,187 @@
+/* The desktop sidebar takes 256px, so layout follows the space inside the page. */
+.overview {
+  container-type: inline-size;
+  border-bottom: 1px solid var(--rule);
+}
+
+.navigation {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) 4rem;
+  align-items: center;
+  min-height: 44px;
+}
+
+.navigation > button:first-child { justify-self: start; }
+
+.clock {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.8em;
+  font-size: clamp(0.6875rem, 1.35cqw, 0.8125rem);
+  color: var(--soft);
+}
+
+.clock > time { color: var(--accent); }
+.clock > span { white-space: nowrap; }
+
+.identity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  text-align: center;
+  gap: 1rem;
+  padding: 1.25rem 0;
+}
+
+.flag {
+  width: clamp(9rem, 43cqw, 12rem);
+  max-width: 100%;
+  aspect-ratio: 1.6;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.coordinates {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.85rem;
+  font-size: 0.6875rem;
+  white-space: pre-wrap;
+  letter-spacing: 0.06em;
+  color: var(--soft);
+}
+
+.coordinates span:first-child {
+  color: var(--accent);
+  font-weight: 600;
+  letter-spacing: 0.13em;
+}
+
+.coordinates span + span {
+  border-left: 1px solid var(--rule);
+  padding-left: 0.85rem;
+}
+
+.title .name {
+  font-size: clamp(2.5rem, 11cqw, 3.375rem);
+  line-height: 1.04;
+  letter-spacing: -0.025em;
+  font-weight: 400;
+  margin-block: 0.4rem 0.65rem;
+  text-wrap: balance;
+}
+
+.subtitle {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.125rem 1.15rem;
+  color: var(--soft);
+  font-size: 0.875rem;
+}
+
+.subtitle strong { font-weight: 600; }
+.subtitle span { min-width: 0; }
+
+.links {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: clamp(0.875rem, 3cqw, 1.75rem);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.links > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 40px;
+}
+
+.links svg { color: var(--soft); }
+.links > button, .links > button svg { color: var(--accent); }
+.links > *:hover { text-decoration: underline; text-underline-offset: 5px; }
+
+.facts {
+  margin: 0;
+  border-top: 1px solid var(--rule);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-block: 1.2rem;
+  gap: 1.2rem 1rem;
+  overflow-wrap: anywhere;
+}
+
+.facts dt {
+  color: var(--soft);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  margin-bottom: 0.35rem;
+}
+
+.facts dd {
+  margin: 0;
+  font-size: clamp(0.9375rem, 1.55cqw, 1.125rem);
+  line-height: 1.35;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.facts button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  text-align: left;
+  padding-block: 0.4rem;
+  margin-block: -0.4rem;
+}
+
+.facts button svg { color: var(--accent); flex: none; }
+.facts button:hover { color: var(--accent); }
+
+@container (max-width: 21rem) {
+  .navigation { grid-template-columns: 3.5rem minmax(0, 1fr) 3.5rem; }
+  .clock { column-gap: 0.5em; }
+  .facts dd { font-size: 0.875rem; }
+}
+
+@container (min-width: 34rem) {
+  .identity {
+    grid-template-columns: clamp(10rem, 24cqw, 17rem) minmax(0, 1fr);
+    justify-items: start;
+    gap: 0.35rem clamp(1.5rem, 3cqw, 3rem);
+    text-align: left;
+    padding-block: clamp(1.5rem, 3cqw, 2.75rem);
+  }
+
+  .flag { grid-row: 1 / span 2; width: 100%; }
+  .coordinates, .subtitle, .links { justify-content: flex-start; }
+  .title .name { font-size: clamp(2.75rem, 6.4cqw, 5rem); }
+  .links { grid-column: 2; }
+  .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .facts > div:not(:nth-child(3n + 1)) { border-left: 1px solid var(--rule); padding-left: 2cqw; }
+}
+
+@container (min-width: 61rem) {
+  .identity { grid-template-columns: clamp(14rem, 21cqw, 17rem) minmax(0, 1fr) auto; }
+  .flag { grid-row: auto; }
+  .links { grid-column: 3; column-gap: 1.35rem; }
+  .facts {
+    grid-template-columns: 1.1fr 1fr 1.05fr 1fr 1.05fr 1.3fr;
+    padding-block: 1.6rem;
+  }
+  .facts > div:nth-child(4) { border-left: 1px solid var(--rule); padding-left: 2cqw; }
+}
