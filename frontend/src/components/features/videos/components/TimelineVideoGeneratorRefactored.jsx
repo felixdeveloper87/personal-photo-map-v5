@@ -13,8 +13,9 @@ import ModalButton from '../../../modals/ModalButton';
 import { ModalActions, ModalNotice, Panel, ToneBadge, ToneProgress } from '../../../modals/ModalKit';
 import { color, radius, type } from '../../../../design/tokens';
 
-import { analyzeAudio } from '../../../../services/video/audioProcessor';
-import { selectPhotos, planEdit } from '../utils/reel';
+import { analyzeAudio, audioAt } from '../../../../services/video/audioProcessor';
+import { planEdit } from '../utils/reel';
+import { usePhotoAnalysis } from '../hooks/usePhotoAnalysis';
 
 const TimelineVideoGenerator = ({ images, onClose }) => {
   const toast = useToast();
@@ -37,7 +38,8 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
   const [settings, setSettings] = useState({ style: 'flow', resolution: 'stories-hd', all: false, title: '' });
   const [audio, setAudio] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
-  const photos = useMemo(() => selectPhotos(images, settings.all), [images, settings.all]);
+  const { photos, pending, progress: checked, total, notice, skipAnalysis } =
+    usePhotoAnalysis(images, settings.all, isLoggedIn);
   const shots = useMemo(() => planEdit(photos, settings.style, audio, settings.title.trim()),
     [photos, settings.style, audio, settings.title]);
   const seconds = Math.round(shots.at(-1)?.end || 0);
@@ -47,7 +49,7 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
     if (!file) return;
     setAnalyzing(true);
     try {
-      setAudio({ ...await analyzeAudio(file), name: file.name });
+      setAudio(await analyzeAudio(file));
     } catch {
       toast({ title: 'Could not read audio. Try another file.', status: 'error' });
     } finally {
@@ -76,9 +78,20 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
               {shots.length} photos · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
             </Text>
           </HStack>
+          {pending && (
+            <Box aria-live="polite">
+              <HStack justify="space-between" mb={2}>
+                <Text fontSize="sm">Analyzing photos on this device · {checked}/{total}</Text>
+                <ModalButton variant="secondary" size="sm" onClick={skipAnalysis}>Skip</ModalButton>
+              </HStack>
+              <ToneProgress value={checked / total * 100} tone="brand" h="5px" />
+            </Box>
+          )}
+          {!pending && notice && <Text fontSize="xs" color={color.textSoft}>{notice}</Text>}
           {!isBusy && !videoUrl && (
             <VideoSettings shots={shots} count={images.length} settings={settings} onChange={setSettings}
-              audioName={audio?.name} onAudio={changeAudio} analyzing={analyzing} />
+              audio={audio} onAudio={changeAudio} analyzing={analyzing}
+              onStartChange={seconds => setAudio(audioAt(audio, seconds))} />
           )}
 
           {/* Hidden canvas used for rendering */}
@@ -162,7 +175,7 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
               size="lg"
               leftIcon={<HiFilm />}
               onClick={() => generateVideo(shots, { ...settings, title: settings.title.trim() }, audio)}
-              isDisabled={!shots.length || analyzing}
+              isDisabled={!shots.length || analyzing || pending}
             >
               Create video
             </ModalButton>

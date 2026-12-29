@@ -3,6 +3,7 @@ import { useToast } from '@chakra-ui/react';
 import { soundtrack } from '../../../../services/video/audioProcessor';
 import { loadImage, getMediaRecorderOptions, initializeFFmpeg, convertWebMToMP4,
   getResolutionSettings, generateFileName, downloadBlob } from '../utils/videoUtils';
+import { loadVideoBrand } from '../utils/videoBrand';
 import { createRenderer } from '../utils/reel';
 
 async function prepareImages(shots, signal, onProgress) {
@@ -17,6 +18,7 @@ async function prepareImages(shots, signal, onProgress) {
 }
 
 function record(canvas, render, duration, music, signal, onProgress) {
+  render(0);
   const stream = canvas.captureStream(30);
   for (const track of music?.stream.getAudioTracks() ?? []) stream.addTrack(track);
   return new Promise((resolve, reject) => {
@@ -38,7 +40,6 @@ function record(canvas, render, duration, music, signal, onProgress) {
       const type = recorder.mimeType.split(';')[0] || chunks[0]?.type;
       resolve(new Blob(chunks, { type }));
     };
-    render(0);
     recorder.start();
     music?.start();
     const start = performance.now();
@@ -99,13 +100,14 @@ export const useVideoGenerator = () => {
       }
       const canvas = canvasRef.current;
       Object.assign(canvas, getResolutionSettings()[resolution]);
+      const brand = await loadVideoBrand();
       const images = await prepareImages(shots, signal, p => {
         if (!signal.aborted) setProgress(Math.round(p * 10));
       });
       signal.throwIfAborted();
       const duration = shots.at(-1).end;
-      const render = createRenderer(canvas, shots, images, title);
-      const music = audio && soundtrack(context, audio.buffer, duration);
+      const render = createRenderer(canvas, shots, images, title, brand);
+      const music = audio && soundtrack(context, audio, duration);
       let blob = await record(canvas, render, duration, music, signal, p => setProgress(10 + Math.round(p * 90)));
       signal.throwIfAborted();
       setIsGenerating(false);

@@ -1,6 +1,10 @@
+import { loopDuration } from '../../../../services/video/audioProcessor.js';
+import { chapterChange, highlights } from './photoAnalysis.js';
+export { createRenderer } from './reelRenderer.js';
+
 export const styles = {
-  flow: { name: 'Flow', hint: 'Rhythmic cuts and soft blends', pace: [1.5, 1, 0.75, 0.75, 1.25, 1], zoom: 0.065 },
-  pulse: { name: 'Pulse', hint: 'Quick cuts and punch-ins', pace: [1, 0.6, 0.6, 0.8, 0.5, 0.5], zoom: 0.11 },
+  flow: { name: 'Flow', hint: 'Rhythmic cuts and flowing zooms', pace: [1.5, 1, 0.75, 0.75, 1.25, 1], zoom: 0.065 },
+  pulse: { name: 'Pulse', hint: 'Whip pans and punch-ins', pace: [1, 0.6, 0.6, 0.8, 0.5, 0.5], zoom: 0.11 },
   cinema: { name: 'Cinema', hint: 'Slow pans and dissolves', pace: [2.4, 1.9, 2.1, 1.8], zoom: 0.045 },
 };
 
@@ -12,109 +16,92 @@ export function selectPhotos(images, all) {
     return { photo, year: Number(photo.year || date?.[1]) || 0, day: date ? Number(date[2] + date[3]) : 0 };
   });
   dated.sort((a, b) => a.year - b.year || a.day - b.day);
-  if (all || dated.length <= highlightLimit) return dated.map(item => item.photo);
+  const ordered = dated.map(item => item.photo);
+  if (all) return ordered;
+  if (ordered.some(photo => photo.analysis)) return bookends(highlights(ordered, highlightLimit));
+  if (dated.length <= highlightLimit) return ordered;
   return Array.from({ length: highlightLimit }, (_, i) =>
-    dated[Math.round(i * (dated.length - 1) / (highlightLimit - 1))].photo);
+    ordered[Math.round(i * (ordered.length - 1) / (highlightLimit - 1))]);
 }
 
-// Snap to nearby attacks without accumulating timing drift over the whole edit.
-export function planEdit(photos, style, audio, title) {
-  const { pace } = styles[style];
-  let target = 0;
-  let start = 0;
-  return photos.map((photo, i) => {
-    const last = i === photos.length - 1;
-    const chapter = i > 0 && photo.year && photos[i - 1].year !== photo.year;
-    const hold = Math.max(pace[i % pace.length], last ? 1.65 : 0, chapter ? 1.2 : 0, !i && title ? 1.8 : 0);
-    target += hold;
-    let end = target;
-    if (audio && !last) {
-      const offset = target % audio.buffer.duration;
-      let distance = 0.145;
-      for (const peak of audio.peaks) {
-        if (peak > offset + distance) break;
-        const delta = peak - offset;
-        if (Math.abs(delta) < distance && target + delta - start >= 0.4) {
-          distance = Math.abs(delta);
-          end = target + delta;
-        }
+// Prefer an establishing view and a strong closing image. Only move photos
+// within the same day and chapter so trips still progress chronologically.
+function bookends(photos) {
+  const day = photo => photo.fileName?.match(/(\d{4})[_-]?(\d{2})[_-]?(\d{2})/)?.slice(1).join('');
+  const place = (index, direction) => {
+    let best = index, score = -Infinity;
+    for (let j = 0; j < Math.min(4, Math.floor(photos.length / 2)); j++) {
+      const i = index + j * direction;
+      const photo = photos[i];
+      if (day(photo) !== day(photos[index]) || chapterChange(photos[index], photo)) break;
+      const a = photo.analysis;
+      const value = (a?.quality ?? 0.4) + (a?.aspect > 1 && !a.faces ? 0.23 : 0);
+      if (value > score) {
+        best = i;
+        score = value;
       }
     }
-    const blend = style === 'cinema' ? 0.42 : style === 'flow' && (chapter || i % 3 === 1 || last) ? 0.19 : 0;
-    const shot = { photo, start, end, blend: i ? blend : 0, zoom: styles[style].zoom };
+    if (best !== index) photos.splice(index, 0, photos.splice(best, 1)[0]);
+  };
+  place(0, 1);
+  place(photos.length - 1, -1);
+  return photos;
+}
+
+function nearestCut(audio, target, minimum) {
+  const duration = loopDuration(audio);
+  const grid = audio.beats?.length ? audio.beats : audio.peaks;
+  const loop = Math.floor(target / duration);
+  let distance = audio.bpm ? Math.min(0.34, 32 / audio.bpm) : 0.145;
+  let best = target;
+  for (let cycle = Math.max(0, loop - 1); cycle <= loop + 1; cycle++) {
+    for (const onset of grid) {
+      const time = cycle * duration + onset;
+      if (time > target + distance) break;
+      if (time >= minimum && Math.abs(time - target) < distance) {
+        best = time;
+        distance = Math.abs(time - target);
+      }
+    }
+  }
+  return best;
+}
+
+function transitionFor(style, i, chapter, last, energy) {
+  if (!i) return ['cut', 0];
+  if (style === 'cinema') return ['dissolve', chapter || last ? 0.52 : 0.38];
+  if (last || energy < 0.22) return ['dissolve', 0.26];
+  if (chapter) return style === 'pulse' ? ['whip', 0.24] : ['dissolve', 0.32];
+  if (style === 'pulse') {
+    if (i % 4 === 2) return ['whip', 0.2];
+    if (i % 4 === 1) return ['zoom', 0.2];
+  } else {
+    if (i % 4 === 2) return ['push', 0.28];
+    if (i % 4 === 1) return ['dissolve', 0.22];
+    if (i % 8 === 7 && energy > 0.8) return ['whip', 0.26];
+  }
+  return ['cut', 0];
+}
+
+export function planEdit(photos, style, audio, title) {
+  const { pace, zoom } = styles[style];
+  let target = 0, start = 0;
+  return photos.map((photo, i) => {
+    const last = i === photos.length - 1;
+    const chapter = chapterChange(photos[i - 1], photo);
+    const energy = audio?.energy?.[Math.floor(start % loopDuration(audio))] ?? 0.65;
+    const position = i / Math.max(1, photos.length - 1);
+    const peak = photos.length >= 6 && position >= 0.5 && position < 0.85;
+    const role = !i ? 'opening' : last ? 'ending' : chapter ? 'chapter' : peak ? 'climax' : 'story';
+    const speed = (peak ? 0.85 : 1) * (1 + (0.65 - energy) * 0.44);
+    const minimum = Math.max(0.4, last ? 1.5 : 0, chapter ? 1 : 0, !i && title ? 1.7 : 0);
+    const hold = Math.max(pace[i % pace.length] * speed, minimum, last ? 1.65 : 0,
+      chapter ? 1.2 : 0, !i && title ? 1.8 : 0, photo.analysis?.faces && !peak ? 0.85 : 0);
+    target = Math.max(target + hold, start + minimum);
+    const end = audio && !last ? nearestCut(audio, target, start + minimum) : target;
+    const [transition, blend] = transitionFor(style, i, chapter, last, energy);
+    const shot = { photo, start, end, blend, transition, role, pan: style === 'cinema', zoom: zoom * (peak ? 1.12 : 1) };
     start = end;
     return shot;
   });
-}
-
-function drawPhoto(ctx, img, index, progress, zoom, backgrounds) {
-  const { width: w, height: h } = ctx.canvas;
-  const cover = Math.max(w / img.width, h / img.height);
-  const fit = Math.min(w / img.width, h / img.height);
-  const framed = cover / fit > 1.65;
-  if (framed) {
-    // Blur once at low resolution, including on browsers without canvas filters.
-    if (!backgrounds.has(img)) {
-      const bg = document.createElement('canvas');
-      bg.width = Math.round(w / h * 80);
-      bg.height = 80;
-      const b = bg.getContext('2d');
-      const scale = Math.max(bg.width / img.width, bg.height / img.height) * 1.4;
-      b.filter = 'blur(5px)';
-      b.drawImage(img, (bg.width - img.width * scale) / 2, (bg.height - img.height * scale) / 2,
-        img.width * scale, img.height * scale);
-      b.fillStyle = 'rgba(8,10,14,0.52)';
-      b.fillRect(0, 0, bg.width, bg.height);
-      backgrounds.set(img, bg);
-    }
-    ctx.drawImage(backgrounds.get(img), 0, 0, w, h);
-  }
-  const t = index % 2 ? 1 - progress : progress;
-  const scale = (framed ? fit : cover) * (1 + zoom * (1 - (1 - t) ** 2));
-  const dw = img.width * scale;
-  const dh = img.height * scale;
-  ctx.drawImage(img, (w - dw) * (0.46 + t * 0.08), (h - dh) * (dh > h ? 0.42 : 0.5), dw, dh);
-}
-
-export function createRenderer(canvas, shots, images, title) {
-  const ctx = canvas.getContext('2d');
-  const { width: w, height: h } = canvas;
-  const backgrounds = new WeakMap();
-  const duration = shots.at(-1).end;
-  const draw = (i, time) => {
-    const shot = shots[i];
-    const progress = Math.min(1, (time - shot.start) / (shot.end - shot.start));
-    drawPhoto(ctx, images[i], i, progress, shot.zoom, backgrounds);
-  };
-  return time => {
-    const i = shots.findIndex(shot => time < shot.end);
-    if (i < 0) return;
-    const { start, blend } = shots[i];
-    ctx.save();
-    if (time < start + blend) {
-      draw(i - 1, time);
-      const t = (time - start) / blend;
-      ctx.globalAlpha = t * t * (3 - 2 * t);
-    }
-    draw(i, time);
-    ctx.restore();
-    if (title && time < 1.65) {
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, time / 0.2, (1.65 - time) / 0.35);
-      const shade = ctx.createLinearGradient(0, h * 0.42, 0, h);
-      shade.addColorStop(0, 'transparent');
-      shade.addColorStop(0.65, 'rgba(0,0,0,.58)');
-      ctx.fillStyle = shade;
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#fff';
-      ctx.textAlign = 'center';
-      ctx.font = '600 ' + Math.min(w * 0.072, h * 0.09) + 'px sans-serif';
-      ctx.fillText(title, w / 2, h * 0.74, w * 0.84);
-      ctx.restore();
-    }
-    if (time > duration - 0.28) {
-      ctx.fillStyle = 'rgba(0,0,0,' + (1 - (duration - time) / 0.28) + ')';
-      ctx.fillRect(0, 0, w, h);
-    }
-  };
 }

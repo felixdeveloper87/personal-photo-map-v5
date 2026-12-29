@@ -3,7 +3,9 @@
  */
 
 import { FFmpeg } from '@ffmpeg/ffmpeg';
-import { fetchFile, toBlobURL } from '@ffmpeg/util';
+import { fetchFile } from '@ffmpeg/util';
+import coreURL from '@ffmpeg/core?url';
+import wasmURL from '@ffmpeg/core/wasm?url';
 
 /**
  * Carrega uma imagem com fallback para CORS e timeout
@@ -104,12 +106,9 @@ export const getMediaRecorderOptions = (videoBitsPerSecond = 8000000) => {
 export const initializeFFmpeg = async () => {
   const ffmpeg = new FFmpeg();
   
-  const baseURL = 'https://unpkg.com/@ffmpeg/core@0.12.6/dist/esm';
-  
   await ffmpeg.load({
-    coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
-    wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
-    workerURL: await toBlobURL(`${baseURL}/ffmpeg-core.worker.js`, 'text/javascript'),
+    coreURL: new URL(coreURL, document.baseURI).href,
+    wasmURL: new URL(wasmURL, document.baseURI).href,
   });
   
   return ffmpeg;
@@ -207,204 +206,7 @@ export const addTextOverlay = async (ctx, canvas, year, imageIndex, totalImages,
   
   // Determinar posição base
   const margin = 20;
-  let x, y;
-  
-  switch (position) {
-    case 'top-left':
-      x = margin;
-      y = margin + yearFontSize;
-      break;
-    case 'top-right':
-      x = canvas.width - margin;
-      y = margin + yearFontSize;
-      ctx.textAlign = 'right';
-      break;
-    case 'bottom-right':
-      x = canvas.width - margin;
-      y = canvas.height - margin;
-      ctx.textAlign = 'right';
-      break;
-    case 'bottom-left':
-    default:
-      x = margin;
-      y = canvas.height - margin;
-      break;
-  }
-  
-  // Função para obter nome do país
-  const getCountryName = (countryId) => {
-    if (!countryId) return null;
-    
-    // Mapeamento de códigos de país comuns
-    const countryMap = {
-      'us': 'United States',
-      'br': 'Brazil',
-      'gb': 'United Kingdom',
-      'fr': 'France',
-      'de': 'Germany',
-      'it': 'Italy',
-      'es': 'Spain',
-      'pt': 'Portugal',
-      'ca': 'Canada',
-      'au': 'Australia',
-      'jp': 'Japan',
-      'cn': 'China',
-      'in': 'India',
-      'mx': 'Mexico',
-      'ar': 'Argentina',
-      'cl': 'Chile',
-      'co': 'Colombia',
-      'pe': 'Peru',
-      've': 'Venezuela',
-      'ec': 'Ecuador',
-      'uy': 'Uruguay',
-      'py': 'Paraguay',
-      'bo': 'Bolivia',
-      'gy': 'Guyana',
-      'sr': 'Suriname',
-      'gf': 'French Guiana',
-      'nl': 'Netherlands',
-      'be': 'Belgium',
-      'ch': 'Switzerland',
-      'at': 'Austria',
-      'se': 'Sweden',
-      'no': 'Norway',
-      'dk': 'Denmark',
-      'fi': 'Finland',
-      'pl': 'Poland',
-      'cz': 'Czech Republic',
-      'hu': 'Hungary',
-      'ro': 'Romania',
-      'bg': 'Bulgaria',
-      'hr': 'Croatia',
-      'si': 'Slovenia',
-      'sk': 'Slovakia',
-      'lt': 'Lithuania',
-      'lv': 'Latvia',
-      'ee': 'Estonia',
-      'ie': 'Ireland',
-      'is': 'Iceland',
-      'lu': 'Luxembourg',
-      'mt': 'Malta',
-      'cy': 'Cyprus',
-      'gr': 'Greece',
-      'tr': 'Turkey',
-      'ru': 'Russia',
-      'ua': 'Ukraine',
-      'by': 'Belarus',
-      'md': 'Moldova',
-      'ge': 'Georgia',
-      'am': 'Armenia',
-      'az': 'Azerbaijan',
-      'kz': 'Kazakhstan',
-      'uz': 'Uzbekistan',
-      'tm': 'Turkmenistan',
-      'tj': 'Tajikistan',
-      'kg': 'Kyrgyzstan',
-      'af': 'Afghanistan',
-      'pk': 'Pakistan',
-      'bd': 'Bangladesh',
-      'lk': 'Sri Lanka',
-      'mv': 'Maldives',
-      'np': 'Nepal',
-      'bt': 'Bhutan',
-      'mm': 'Myanmar',
-      'th': 'Thailand',
-      'la': 'Laos',
-      'kh': 'Cambodia',
-      'vn': 'Vietnam',
-      'my': 'Malaysia',
-      'sg': 'Singapore',
-      'id': 'Indonesia',
-      'ph': 'Philippines',
-      'tw': 'Taiwan',
-      'hk': 'Hong Kong',
-      'mo': 'Macau',
-      'mn': 'Mongolia',
-      'kp': 'North Korea',
-      'kr': 'South Korea',
-      'nz': 'New Zealand',
-      'fj': 'Fiji',
-      'pg': 'Papua New Guinea',
-      'sb': 'Solomon Islands',
-      'vu': 'Vanuatu',
-      'nc': 'New Caledonia',
-      'pf': 'French Polynesia',
-      'ws': 'Samoa',
-      'to': 'Tonga',
-      'ki': 'Kiribati',
-      'tv': 'Tuvalu',
-      'nr': 'Nauru',
-      'pw': 'Palau',
-      'fm': 'Micronesia',
-      'mh': 'Marshall Islands',
-      'za': 'South Africa',
-      'eg': 'Egypt',
-      'ly': 'Libya',
-      'tn': 'Tunisia',
-      'dz': 'Algeria',
-      'ma': 'Morocco',
-      'sd': 'Sudan',
-      'ss': 'South Sudan',
-      'et': 'Ethiopia',
-      'er': 'Eritrea',
-      'dj': 'Djibouti',
-      'so': 'Somalia',
-      'ke': 'Kenya',
-      'ug': 'Uganda',
-      'tz': 'Tanzania',
-      'rw': 'Rwanda',
-      'bi': 'Burundi',
-      'mw': 'Malawi',
-      'zm': 'Zambia',
-      'zw': 'Zimbabwe',
-      'bw': 'Botswana',
-      'na': 'Namibia',
-      'sz': 'Eswatini',
-      'ls': 'Lesotho',
-      'mg': 'Madagascar',
-      'mu': 'Mauritius',
-      'sc': 'Seychelles',
-      'km': 'Comoros',
-      'yt': 'Mayotte',
-      're': 'Réunion',
-      'mz': 'Mozambique',
-      'ao': 'Angola',
-      'cd': 'Democratic Republic of the Congo',
-      'cg': 'Republic of the Congo',
-      'cm': 'Cameroon',
-      'cf': 'Central African Republic',
-      'td': 'Chad',
-      'ne': 'Niger',
-      'ng': 'Nigeria',
-      'bj': 'Benin',
-      'tg': 'Togo',
-      'gh': 'Ghana',
-      'bf': 'Burkina Faso',
-      'ml': 'Mali',
-      'sn': 'Senegal',
-      'gm': 'Gambia',
-      'gn': 'Guinea',
-      'gw': 'Guinea-Bissau',
-      'sl': 'Sierra Leone',
-      'lr': 'Liberia',
-      'ci': 'Ivory Coast',
-      'gh': 'Ghana',
-      'tg': 'Togo',
-      'bj': 'Benin',
-      'bf': 'Burkina Faso',
-      'ml': 'Mali',
-      'sn': 'Senegal',
-      'gm': 'Gambia',
-      'gn': 'Guinea',
-      'gw': 'Guinea-Bissau',
-      'sl': 'Sierra Leone',
-      'lr': 'Liberia',
-      'ci': 'Ivory Coast'
-    };
-    
-    return countryMap[countryId.toLowerCase()] || countryId.toUpperCase();
-  };
+  if (position === 'top-right' || position === 'bottom-right') ctx.textAlign = 'right';
 
   // Desenhar ano com sigla do país integrada (canto superior direito)
   if (showYearText && year) {

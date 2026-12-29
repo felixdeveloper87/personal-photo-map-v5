@@ -1,57 +1,110 @@
 import PropTypes from 'prop-types';
 import { useEffect, useRef, useState } from 'react';
-import { Box, Button, Checkbox, Flex, HStack, Input, SimpleGrid, Text, VStack } from '@chakra-ui/react';
+import { Box, Button, Checkbox, Flex, HStack, Input, SimpleGrid, Slider, SliderFilledTrack, SliderThumb, SliderTrack, Text, VStack } from '@chakra-ui/react';
 import { color, radius, type } from '../../../../design/tokens';
-import { createRenderer, styles, highlightLimit } from '../utils/reel';
+import { audioSource, latestStart, loopDuration } from '../../../../services/video/audioProcessor';
+import { loadVideoBrand } from '../utils/videoBrand';
+import { candidateLimit } from '../hooks/usePhotoAnalysis';
+import { createRenderer, styles } from '../utils/reel';
 import { loadImage, getResolutionSettings } from '../utils/videoUtils';
 
-function Preview({ shots, resolution, title }) {
+function Preview({ shots, resolution, title, audio }) {
+  const [sound, setSound] = useState(null);
+  useEffect(() => () => {
+    sound?.close();
+  }, [sound]);
+  useEffect(() => {
+    if (!audio) setSound(null);
+  }, [audio]);
   const ref = useRef(null);
+  const assets = useRef(null);
   const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [error, setError] = useState(false);
   const { width, height } = getResolutionSettings()[resolution];
   useEffect(() => {
     let cancelled = false;
-    let frame;
+    let frame, source;
     setError(false);
     const sample = shots.slice(0, 5);
     if (!sample.length) return;
-    Promise.all(sample.map(shot => loadImage(shot.photo.url, 12000))).then(images => {
+    // Moving the music slider changes shot times, not the underlying photos.
+    const urls = sample.map(shot => shot.photo.url);
+    if (!assets.current || assets.current.urls.length !== urls.length ||
+        urls.some((url, i) => assets.current.urls[i] !== url)) {
+      assets.current = {
+        urls,
+        ready: Promise.all([loadVideoBrand(), ...urls.map(url => loadImage(url, 12000))]),
+      };
+    }
+    assets.current.ready.then(([brand, ...images]) => {
       if (cancelled) return;
-      const draw = createRenderer(ref.current, sample, images, title);
-      const start = performance.now();
+      const draw = createRenderer(ref.current, sample, images, title, brand);
+      const duration = sample.at(-1).end;
+      const audible = !paused && audio && sound;
+      const clock = () => audible ? sound.currentTime : performance.now() / 1000;
+      const start = clock();
+      let lastLoop = -1;
       const tick = () => {
-        draw(paused ? 0.4 : ((performance.now() - start) / 1000) % sample.at(-1).end);
+        const elapsed = clock() - start;
+        const loop = Math.floor(elapsed / duration);
+        if (audible && loop !== lastLoop) {
+          source?.stop();
+          source = audioSource(sound, audio);
+          source.connect(sound.destination);
+          source.start(0, audio.startTime + (elapsed % duration) % loopDuration(audio));
+          lastLoop = loop;
+        }
+        draw(paused ? 0.4 : elapsed % duration);
         if (!paused) frame = requestAnimationFrame(tick);
       };
       tick();
     }).catch(() => {
-      if (!cancelled) setError(true);
+      if (!cancelled) {
+        assets.current = null;
+        setError(true);
+      }
     });
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
+      source?.stop();
     };
-  }, [shots, title, paused, resolution]);
+  }, [shots, title, paused, resolution, audio, sound]);
 
   return (
     <VStack flex="1" minW={0} justify="center" bg={color.bg} borderRadius={radius.md} p={3}>
       <canvas ref={ref} width={width / 3} height={height / 3}
         style={{ maxWidth: '100%', maxHeight: '40vh', borderRadius: 10, objectFit: 'contain' }} />
       {error ? <Text color={color.textSoft}>Preview unavailable</Text> : (
-        <Button variant="ghost" size="xs" onClick={() => setPaused(!paused)}>
-          {paused ? 'Play' : 'Pause'} · Silent preview · First {Math.min(5, shots.length)} photos
-        </Button>
+        <HStack>
+          <Button variant="ghost" size="xs" onClick={() => setPaused(!paused)}>
+            {paused ? 'Play' : 'Pause'} · First {Math.min(5, shots.length)} photos
+          </Button>
+          {audio && <Button size="xs" variant="ghost" aria-pressed={!!sound} onClick={() => {
+            if (sound) setSound(null);
+            else {
+              setSound(new AudioContext());
+              setPaused(false);
+            }
+          }}>{sound ? 'Mute' : 'Hear preview'}</Button>}
+        </HStack>
       )}
     </VStack>
   );
 }
 
-export default function VideoSettings({ shots, count, settings, onChange, audioName, onAudio, analyzing }) {
+function timestamp(seconds) {
+  const tenths = Math.round(seconds * 10);
+  return Math.floor(tenths / 600) + ':' + ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
+}
+
+export default function VideoSettings({ shots, count, settings, onChange, audio, onAudio, analyzing, onStartChange }) {
+  const start = audio?.startTime;
+  const maxStart = audio ? latestStart(audio.buffer) : 0;
   const update = patch => onChange({ ...settings, ...patch });
   return (
     <Flex direction={{ base: 'column', md: 'row' }} gap={5}>
-      <Preview shots={shots} resolution={settings.resolution} title={settings.title} />
+      <Preview shots={shots} resolution={settings.resolution} title={settings.title.trim()} audio={audio} />
       <VStack flex="1.2" minW={0} align="stretch" spacing={4}>
         <Text {...type.eyebrow} color={color.primary}>Editing style</Text>
         <VStack align="stretch" spacing={2}>
@@ -76,12 +129,12 @@ export default function VideoSettings({ shots, count, settings, onChange, audioN
               onClick={() => update({ resolution: id })}>{label}</Button>
           ))}
         </SimpleGrid>
-        {count > highlightLimit && (
+        {(count > shots.length || settings.all) && (
           <Box>
             <Checkbox size="sm" isChecked={settings.all} onChange={e => update({ all: e.target.checked })}>
               Include all {count} photos
             </Checkbox>
-            {!settings.all && <Text fontSize="xs" color={color.textSoft}>Using {highlightLimit} photos evenly spaced across your timeline.</Text>}
+            {!settings.all && <Text fontSize="xs" color={color.textSoft}>Selected {shots.length} highlights from {Math.min(count, candidateLimit)} photos.</Text>}
           </Box>
         )}
         <Input placeholder="Opening title (optional)" aria-label="Opening title" size="sm" maxLength={44}
@@ -89,24 +142,49 @@ export default function VideoSettings({ shots, count, settings, onChange, audioN
         <HStack>
           <Box as="label" cursor="pointer" color={color.primary} fontWeight="600" fontSize="sm"
             _focusWithin={{ outline: '2px solid' }}>
-            {analyzing ? 'Analyzing…' : audioName ? 'Change audio' : '+ Add audio'}
+            {analyzing ? 'Analyzing…' : audio ? 'Change audio' : '+ Add audio'}
             <Input type="file" accept="audio/*" position="absolute" w="1px" h="1px" opacity={0}
               disabled={analyzing} onChange={e => {
                 if (e.target.files[0]) onAudio(e.target.files[0]);
                 e.target.value = '';
               }} />
           </Box>
-          {audioName && <Button size="xs" variant="ghost" onClick={() => onAudio(null)}>Remove</Button>}
+          {audio && <Button size="xs" variant="ghost" onClick={() => onAudio(null)}>Remove</Button>}
         </HStack>
         <Text fontSize="xs" color={color.textSoft} noOfLines={1}>
-          {audioName || 'Add a track to time cuts to the music.'}
+          {audio ? (audio.bpm ? Math.round(audio.bpm) + ' BPM · ' : 'Onset sync · ') + audio.name
+            : 'Add a track to time cuts to the music.'}
         </Text>
+        {maxStart > 0 && (
+          <Box>
+            <HStack justify="space-between" mb={1}>
+              <Text fontSize="sm" fontWeight="600">Music starts at</Text>
+              <HStack>
+                <Text fontSize="sm" fontVariantNumeric="tabular-nums" color={color.primary}>
+                  {timestamp(start)} / {timestamp(audio.buffer.duration)}
+                </Text>
+                <Button size="xs" variant="ghost" isDisabled={!start} onClick={() => onStartChange(0)}>Reset</Button>
+              </HStack>
+            </HStack>
+            <Slider aria-label="Music start time" getAriaValueText={timestamp} min={0} max={maxStart} step={0.1}
+              value={start} onChange={onStartChange}>
+              <SliderTrack bg={color.hairlineMid}>
+                <SliderFilledTrack bg={color.primary} />
+              </SliderTrack>
+              <SliderThumb boxSize={4} bg={color.primary} />
+            </Slider>
+            {audio.buffer.duration - start < shots.at(-1)?.end && (
+              <Text fontSize="xs" color={color.textSoft}>Music will loop from {timestamp(start)}.</Text>
+            )}
+          </Box>
+        )}
       </VStack>
     </Flex>
   );
 }
 
 Preview.propTypes = {
+  audio: PropTypes.shape({ startTime: PropTypes.number, buffer: PropTypes.object.isRequired }),
   shots: PropTypes.array.isRequired,
   resolution: PropTypes.string.isRequired,
   title: PropTypes.string,
@@ -119,7 +197,8 @@ VideoSettings.propTypes = {
     resolution: PropTypes.string, title: PropTypes.string, style: PropTypes.string, all: PropTypes.bool,
   }).isRequired,
   onChange: PropTypes.func.isRequired,
-  audioName: PropTypes.string,
+  audio: PropTypes.shape({ name: PropTypes.string, bpm: PropTypes.number, startTime: PropTypes.number, buffer: PropTypes.shape({ duration: PropTypes.number }) }),
+  onStartChange: PropTypes.func.isRequired,
   onAudio: PropTypes.func.isRequired,
   analyzing: PropTypes.bool.isRequired,
 };

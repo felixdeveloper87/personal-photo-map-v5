@@ -1,108 +1,43 @@
-# Timeline Video Generator - Arquitetura Refatorada
+# Editor de vídeos do PhotoMap
 
-## 📁 Estrutura de Arquivos
+A Timeline, os países, os anos e os álbuns usam o mesmo editor. Depois de alterar as dependências, execute na raiz do projeto
 
-### Antes da Refatoração
-```
-TimelineVideoGenerator.jsx (1809 linhas) ❌
-```
-
-### Depois da Refatoração
-```
-📂 hooks/video/
-├── useVideoGenerator.js          # Hook principal com lógica de geração
-
-📂 services/video/
-├── audioProcessor.js             # Processamento de áudio e música
-
-📂 utils/video/
-├── transitionEngine.js           # Engine de transições e efeitos
-├── videoUtils.js                 # Utilitários de vídeo e FFmpeg
-
-📂 components/features/
-├── TimelineVideoGeneratorRefactored.jsx  # Componente principal (limpo)
-└── VideoSettings.jsx             # Componente de configurações
+```powershell
+docker compose -f docker-compose.dev.yml up -d --build frontend
 ```
 
-## 🔧 Separação por Responsabilidade
+Abra http://localhost:5173, entre na sua conta e clique em **Generate video** numa coleção de pelo menos duas fotos. Use **Hear preview** para ouvir os cortes nas primeiras cinco fotos e mantenha a aba visível durante a gravação.
 
-### 🎬 **hooks/video/useVideoGenerator.js**
-**Responsabilidade:** Lógica principal de geração de vídeo
-- State management (progress, URLs, flags)
-- MediaRecorder setup e controle
-- Loop de processamento de imagens
-- Coordenação entre módulos
-- Callbacks de eventos
+O ícone e o nome PhotoMap ficam no canto superior direito na prévia e no vídeo exportado. Em **Add audio**, escolha uma faixa e ajuste **Music starts at** para pular a introdução. Use as setas do teclado para ajustar em décimos de segundo ou **Reset** para voltar a zero. O último segundo fica reservado para reprodução. Se faltar música, a repetição começa no ponto escolhido. A análise de ritmo considera apenas o trecho restante.
 
-### 🎵 **services/video/audioProcessor.js**
-**Responsabilidade:** Processamento de áudio
-- Geração de música preset usando Web Audio API
-- Processamento de arquivos de áudio carregados
-- Configuração de streams de áudio para MediaRecorder
-- Ajuste de volume e duração
+## Fluxo de edição
 
-### 🎭 **utils/video/transitionEngine.js**
-**Responsabilidade:** Transições e efeitos visuais
-- Todas as transições (fade, slide, zoom, kenBurns, etc.)
-- Lógica de seleção dinâmica de transições
-- Efeitos de partículas
-- Cálculos de dimensões de imagem
+- `hooks/usePhotoAnalysis.js` inicia um worker por análise e o encerra ao sair do editor. Com mais de 300 fotos, a seleção padrão analisa uma amostra cronológica de 300. **Include all** desativa tanto a amostragem quanto a seleção. **Skip** mantém a montagem básica.
+- `utils/vision.worker.js` lê duas fotos por vez das URLs já cadastradas no PhotoMap. O navegador baixa os arquivos originais e reduz cada um para até 384 pixels no lado maior. A análise usa as cópias menores. Não há envio de imagens ou áudio a uma API de IA.
+- `utils/photoAnalysis.js` mede exposição, detalhes, distribuição de cores e foco visual. A comparação de cenas combina a semelhança dos vetores normalizados com a disposição das cores. O resultado fica na memória da sessão do editor.
+- `utils/reel.js` seleciona até 24 destaques, privilegia imagens de abertura e encerramento dentro do mesmo dia e capítulo e adapta a duração conforme o estilo, a energia e as mudanças de ano ou país. A data usa o ano da coleção e o nome do arquivo quando disponível.
+- `services/video/audioProcessor.js` estima o andamento entre 60 e 180 BPM. Sem uma pulsação regular, os cortes usam os ataques detectados ou o ritmo do estilo. Uma faixa curta é repetida na gravação.
+- `utils/reelRenderer.js` desenha a prévia e a exportação. Usa os limites do conjunto de rostos com margem para cabeça e queixo. Se um recorte cortar o grupo, entra o fundo desfocado. Sem rostos, usa a distribuição de detalhes.
+- `hooks/useVideoGenerator.js` grava o Canvas em tempo real. O navegador tenta gerar MP4 diretamente. O FFmpeg local converte WebM quando necessário. Se a conversão falhar, o arquivo permanece WebM.
 
-### 🛠️ **utils/video/videoUtils.js**
-**Responsabilidade:** Utilitários de vídeo
-- Carregamento de imagens
-- Configuração do MediaRecorder
-- Conversão FFmpeg (WebM → MP4)
-- Overlay de texto
-- Download de arquivos
+## Modelos locais
 
-### ⚙️ **components/features/VideoSettings.jsx**
-**Responsabilidade:** Interface de configurações
-- Formulário de configurações
-- Controles de áudio
-- Validação de entrada
-- UI responsiva
+Mantenha os dois modelos em `frontend/public/models`. Os arquivos usados são os originais do Google MediaPipe, versão 1.
 
-### 🎬 **components/features/TimelineVideoGeneratorRefactored.jsx**
-**Responsabilidade:** Componente principal (limpo)
-- Interface do usuário
-- Coordenação entre configurações e geração
-- Estado da aplicação
-- Renderização de progresso e resultados
+| Modelo | Função | Arquivo de origem |
+| --- | --- | --- |
+| BlazeFace Short Range | Localização de rostos | [float16](https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite) |
+| MobileNet V3 Small | Comparação visual | [float32](https://storage.googleapis.com/mediapipe-models/image_embedder/mobilenet_v3_small/float32/1/mobilenet_v3_small.tflite) |
 
-## 📊 Benefícios da Refatoração
+O Vite empacota os módulos WebAssembly do MediaPipe e FFmpeg. A análise usa cerca de 16 MB de modelos e código no primeiro carregamento, além das próprias fotos. O núcleo de conversão tem cerca de 32 MB e só é necessário quando a gravação gera WebM. A análise pode demorar em redes lentas ou aparelhos antigos. A detecção é aproximada, especialmente para rostos pequenos ou distantes.
 
-### ✅ **Manutenibilidade**
-- Cada arquivo tem responsabilidade única
-- Código organizado e legível
-- Facilita debugging e testes
+## Verificação
 
-### ✅ **Reutilização**
-- Hooks e utilitários podem ser reutilizados
-- Componentes modulares
-- Services independentes
+Na pasta `frontend`, execute
 
-### ✅ **Escalabilidade**
-- Fácil adicionar novas transições
-- Fácil adicionar novos formatos de export
-- Fácil adicionar novos tipos de áudio
+```powershell
+node src/components/features/videos/utils/reel.test.js
+npm.cmd run build
+```
 
-### ✅ **Performance**
-- Imports mais eficientes
-- Code splitting melhorado
-- Bundle size otimizado
-
-## 🧪 Testes Recomendados
-
-1. **Testes unitários** para cada utilitário
-2. **Testes de integração** para o hook principal
-3. **Testes de UI** para componentes
-4. **Testes de performance** para geração de vídeo
-
-## 📝 Próximos Passos
-
-1. ✅ Refatoração concluída
-2. 🔄 Migração gradual (manter original como backup)
-3. 🧪 Implementar testes
-4. 📚 Documentar APIs individuais
-5. 🚀 Deploy e monitoramento
+Para verificar visualmente, combine uma foto de grupo, uma paisagem, duas fotos quase idênticas e uma faixa com pulsação marcada. Compare Flow, Pulse e Cinema. Confira a preservação das pessoas nas bordas, a opção de restaurar todas as fotos e o áudio no arquivo exportado.

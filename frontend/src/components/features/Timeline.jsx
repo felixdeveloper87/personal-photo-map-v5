@@ -1,4 +1,5 @@
-import React, { useContext, lazy, Suspense, useState, useMemo } from 'react';
+import PropTypes from 'prop-types';
+import { useContext, lazy, Suspense, useState, useMemo } from 'react';
 import {
   Box,
   Flex,
@@ -57,6 +58,7 @@ const fetchAllPictures = async (year) => {
 
   return data.map((image) => ({
     url: buildImageUrl(image.filePath || ''),
+    fileName: image.fileName || image.filePath?.split('/').pop(),
     id: image.id,
     year: image.year,
     countryId: image.countryId,
@@ -419,5 +421,7 @@ const Timeline = ({ selectedYear }) => {
     </Box>
   );
 };
+
+Timeline.propTypes = { selectedYear: PropTypes.oneOfType([PropTypes.number, PropTypes.string]) };
 
 export default Timeline;
