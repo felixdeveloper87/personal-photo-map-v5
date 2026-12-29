@@ -1,3 +1,4 @@
+import PropTypes from 'prop-types';
 import {
   Box,
   HStack,
@@ -51,6 +52,7 @@ const BaseModal = ({
   onClose,
   title,
   icon,
+  headerMark,
   eyebrow,
   subtitle,
   tone = 'brand',
@@ -76,7 +78,7 @@ const BaseModal = ({
   const tn = resolveTone(tone);
   const isSheet = useBreakpointValue({ base: true, sm: false }, { ssr: false });
   const preset = motionPreset || (isSheet ? 'slideInBottom' : 'scale');
-  const hasHeader = Boolean(title || eyebrow || icon);
+  const hasHeader = Boolean(title || eyebrow || icon || headerMark);
 
   return (
     <Modal
@@ -145,7 +147,7 @@ const BaseModal = ({
             flexShrink={0}
           >
             <HStack spacing={{ base: 3, sm: 3.5 }} align="center">
-              {icon && (
+              {headerMark || (icon && (
                 <Box
                   display="inline-flex"
                   alignItems="center"
@@ -161,7 +163,7 @@ const BaseModal = ({
                 >
                   <Icon as={icon} boxSize={{ base: 4, sm: '18px' }} />
                 </Box>
-              )}
+              ))}
               <VStack align="start" spacing={1} minW={0}>
                 {eyebrow && (
                   <Text {...type.eyebrow} color={tn.fg}>
@@ -229,6 +231,32 @@ const BaseModal = ({
       </ModalContent>
     </Modal>
   );
+};
+
+BaseModal.propTypes = {
+  isOpen: PropTypes.bool.isRequired,
+  onClose: PropTypes.func.isRequired,
+  title: PropTypes.node,
+  icon: PropTypes.elementType,
+  headerMark: PropTypes.node,
+  eyebrow: PropTypes.node,
+  subtitle: PropTypes.node,
+  tone: PropTypes.string,
+  children: PropTypes.node,
+  footer: PropTypes.node,
+  size: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
+  maxHeight: PropTypes.oneOfType([PropTypes.string, PropTypes.number, PropTypes.object]),
+  showCloseButton: PropTypes.bool,
+  closeOnOverlayClick: PropTypes.bool,
+  closeOnEsc: PropTypes.bool,
+  isCentered: PropTypes.bool,
+  initialFocusRef: PropTypes.object,
+  finalFocusRef: PropTypes.object,
+  motionPreset: PropTypes.string,
+  bodyProps: PropTypes.object,
+  contentProps: PropTypes.object,
+  variant: PropTypes.string,
+  showShimmer: PropTypes.bool,
 };
 
 export default BaseModal;

@@ -120,9 +120,11 @@ export default function HeroHeader({
         </div>
       </Collapse>
 
-      <BaseModal isOpen={modal.isOpen} onClose={modal.onClose} eyebrow={name} title="Indicators" icon={HiChartBar}
+      <BaseModal isOpen={modal.isOpen} onClose={modal.onClose} eyebrow={name} title="Indicators"
+        headerMark={<Box flexShrink={0} w="64px" h="40px"><EnhancedFlag countryCode={code} balanced /></Box>}
+        bodyProps={{ pt: 0, px: { base: 4, sm: 6 } }}
         size={{ base: 'full', sm: 'xl', md: '2xl' }}>
-        <IndicatorsModal countryId={countryId} indicatorsData={indicatorsData} weatherData={weatherData} exchange={exchange} />
+        <IndicatorsModal countryId={countryId} capital={capital} indicatorsData={indicatorsData} weatherData={weatherData} exchange={exchange} />
       </BaseModal>
     </Box>
   );
