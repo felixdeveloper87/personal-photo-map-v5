@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { Box, Icon, Tab, TabList, TabPanel, TabPanels, Tabs } from '@chakra-ui/react';
+import { Box, Icon } from '@chakra-ui/react';
 import { useQuery } from '@tanstack/react-query';
 import countries from 'i18n-iso-countries';
 import { HiArrowLeft, HiChevronRight, HiMagnifyingGlass } from 'react-icons/hi2';
@@ -10,13 +10,6 @@ import ModalButton from '../../modals/ModalButton';
 import { ModalState } from '../../modals/ModalKit';
 import { color, font } from '../../../design/tokens';
 import styles from './Indicators.module.css';
-
-const TABS = [
-  { value: 'economy', label: 'Economy' },
-  { value: 'society', label: 'Society' },
-  { value: 'services', label: 'Services' },
-  { value: 'weather', label: 'Weather' },
-];
 
 // World Bank series behind each ranked indicator (HDI comes from the backend instead).
 const WORLD_BANK_CODES = {
@@ -34,36 +27,41 @@ const WORLD_BANK_CODES = {
   healthExpenses: 'SH.XPD.CHEX.GD.ZS',
 };
 
-const INDICATORS = {
-  economy: [
-    { key: 'gdp', label: 'GDP' },
-    { key: 'gdpGrowth', label: 'GDP growth' },
-    { key: 'gdpPerCapitaCurrent', label: 'GDP per capita' },
-    { key: 'debtToGDP', label: 'Public debt (% of GDP)' },
-    { key: 'inflationCPI', label: 'Inflation (CPI)' },
-  ],
-  society: [
-    { key: 'hdi', label: 'Human Development Index' },
-    { key: 'lifeExpectancy', label: 'Life expectancy' },
-    { key: 'internetUsers', label: 'Internet users' },
-    { key: 'urbanPopulation', label: 'Urban population' },
-    { key: 'education', label: 'Literacy rate' },
-    { key: 'netMigration', label: 'Net migration' },
-    { key: 'religion', label: 'Religion', distribution: true },
-    { key: 'ethnicGroups', label: 'Ethnic groups', distribution: true },
-  ],
-  services: [
-    { key: 'accessToEletricity', label: 'Electricity access' },
-    { key: 'healthExpenses', label: 'Health spending (% of GDP)' },
-  ],
-};
-
-const SOURCES = {
-  economy: 'World Bank · ExchangeRate-API',
-  society: 'World Bank · UNDP (HDI)',
-  services: 'World Bank',
-  weather: 'OpenWeatherMap · live',
-};
+const CATEGORIES = [
+  {
+    id: 'economy',
+    title: 'Economy',
+    indicators: [
+      { key: 'gdp', label: 'GDP' },
+      { key: 'gdpGrowth', label: 'GDP growth' },
+      { key: 'gdpPerCapitaCurrent', label: 'GDP per capita' },
+      { key: 'debtToGDP', label: 'Public debt (% of GDP)' },
+      { key: 'inflationCPI', label: 'Inflation (CPI)' },
+    ],
+  },
+  {
+    id: 'society',
+    title: 'Society',
+    indicators: [
+      { key: 'hdi', label: 'Human Development Index' },
+      { key: 'lifeExpectancy', label: 'Life expectancy' },
+      { key: 'internetUsers', label: 'Internet users' },
+      { key: 'urbanPopulation', label: 'Urban population' },
+      { key: 'education', label: 'Literacy rate' },
+      { key: 'netMigration', label: 'Net migration' },
+      { key: 'religion', label: 'Religion', distribution: true },
+      { key: 'ethnicGroups', label: 'Ethnic groups', distribution: true },
+    ],
+  },
+  {
+    id: 'services',
+    title: 'Services',
+    indicators: [
+      { key: 'accessToEletricity', label: 'Electricity access' },
+      { key: 'healthExpenses', label: 'Health spending (% of GDP)' },
+    ],
+  },
+];
 
 const sortedShares = (data) =>
   Object.entries(data || {})
@@ -133,13 +131,13 @@ function Shares({ shares }) {
 }
 Shares.propTypes = { shares: PropTypes.array.isRequired };
 
-function IndicatorRow({ label, value, year, rank, shares, onOpen }) {
+function IndicatorRow({ label, value, note, rank, shares, onOpen }) {
   const Row = onOpen ? 'button' : 'div';
   return (
     <Row className={styles.row} type={onOpen ? 'button' : undefined} onClick={onOpen}>
       <span className={styles.label}>
         {label}
-        {year && <span className={styles.year}>{year}</span>}
+        {note && <span className={styles.note}>{note}</span>}
       </span>
       <span className={styles.value}>
         {shares ? 'All groups' : value || <small>No recent data</small>}
@@ -151,7 +149,7 @@ function IndicatorRow({ label, value, year, rank, shares, onOpen }) {
   );
 }
 IndicatorRow.propTypes = {
-  label: PropTypes.string.isRequired, value: PropTypes.string, year: yearType,
+  label: PropTypes.string.isRequired, value: PropTypes.string, note: yearType,
   rank: PropTypes.object, shares: PropTypes.array, onOpen: PropTypes.func,
 };
 
@@ -252,34 +250,25 @@ RankingView.propTypes = {
   onBack: PropTypes.func.isRequired,
 };
 
-function Weather({ weather, capital }) {
-  const coord = weather?.coord;
-  const hasCoordinates = Number.isFinite(coord?.lat) && Number.isFinite(coord?.lon);
+function Category({ id, title, ranked, children }) {
   return (
-    <div className={styles.weather}>
-      <p>{capital || 'Current weather'}</p>
-      <strong>{Number.isFinite(weather?.temperature) ? Math.round(weather.temperature) + '°C' : '—'}</strong>
-      <p>{weather?.description || 'Condition unavailable'}</p>
-      {hasCoordinates && <span>{Math.abs(coord.lat).toFixed(2)}° {coord.lat < 0 ? 'S' : 'N'} &nbsp;
-        {Math.abs(coord.lon).toFixed(2)}° {coord.lon < 0 ? 'W' : 'E'}</span>}
-    </div>
+    <section className={styles.category} aria-labelledby={'indicators-' + id}>
+      <div className={styles.heading}>
+        <h3 id={'indicators-' + id}>{title}</h3>
+        {ranked && <><span aria-hidden="true">Value</span><span aria-hidden="true">World rank</span></>}
+      </div>
+      {children}
+    </section>
   );
 }
-Weather.propTypes = {
-  capital: PropTypes.string,
-  weather: PropTypes.shape({
-    description: PropTypes.string,
-    temperature: PropTypes.number,
-    coord: PropTypes.shape({ lat: PropTypes.number, lon: PropTypes.number }),
-  }),
+Category.propTypes = {
+  id: PropTypes.string.isRequired, title: PropTypes.string.isRequired, ranked: PropTypes.bool, children: PropTypes.node,
 };
 
 export default function IndicatorsModal({ countryId, capital, indicatorsData, weatherData, exchange }) {
-  const [index, setIndex] = useState(0);
   const [detail, setDetail] = useState(null);
   const root = useRef(null);
   const previous = useRef(null);
-  const tab = TABS[index].value;
 
   function open(item) {
     previous.current = { key: item.key, scroll: scrollerOf(root.current)?.scrollTop || 0 };
@@ -314,49 +303,33 @@ export default function IndicatorsModal({ countryId, capital, indicatorsData, we
           </>
         ) : <RankingView indicator={detail} onBack={back} countryId={countryId} />
       ) : (
-        <Tabs variant="unstyled" index={index} onChange={next => {
-          setIndex(next);
-          scrollToTop(root.current);
-        }} isLazy>
-          <TabList className={styles.tabs} aria-label="Indicator categories">
-            {TABS.map(({ label, value }) => (
-              <Tab key={value} p={0} minW={0} minH="48px" fontSize="inherit" fontWeight="500"
-                color={color.textSoft} borderBottom="2px solid transparent"
-                _selected={{ color: color.primary, borderColor: color.primary }}
-                _hover={{ color: color.text }}>{label}</Tab>
-            ))}
-          </TabList>
-          <TabPanels>
-            {TABS.map(({ value: category }) => (
-              <TabPanel key={category} p={0}>
-                {category === 'weather' ? <Weather weather={weatherData} capital={capital} /> : (
-                  <>
-                    <div className={styles.columns} aria-hidden="true">
-                      <span>Indicator</span><span>Value</span><span>World rank</span>
-                    </div>
-                    {INDICATORS[category].map(({ key, label, distribution }) => {
-                      const entry = indicatorsData?.[key];
-                      const shares = distribution ? sortedShares(entry?.data) : [];
-                      const ranking = indicatorsData?.rankings?.[key];
-                      const rank = ranking?.rank > 0 && ranking.rank <= ranking.total ? ranking : null;
-                      const year = entry?.year || rank?.year;
-                      const show = shares.length ? () => open({ key, label, year, shares })
-                        : rank ? () => open({ key, label, year: rank.year || year }) : undefined;
-                      return (
-                        <div key={key} data-indicator={key}>
-                          <IndicatorRow label={label} value={formatValue(key, entry)} year={year}
-                            shares={shares.length ? shares : null} rank={rank} onOpen={show} />
-                        </div>
-                      );
-                    })}
-                    {category === 'economy' && <IndicatorRow label="Exchange rate" value={exchange?.label} />}
-                  </>
-                )}
-              </TabPanel>
-            ))}
-          </TabPanels>
-          <p className={styles.source}>Source · {SOURCES[tab]}</p>
-        </Tabs>
+        <>
+          {CATEGORIES.map(({ id, title, indicators }) => (
+            <Category key={id} id={id} title={title} ranked>
+              {indicators.map(({ key, label, distribution }) => {
+                const entry = indicatorsData?.[key];
+                const shares = distribution ? sortedShares(entry?.data) : [];
+                const ranking = indicatorsData?.rankings?.[key];
+                const rank = ranking?.rank > 0 && ranking.rank <= ranking.total ? ranking : null;
+                const year = entry?.year || rank?.year;
+                const show = shares.length ? () => open({ key, label, year, shares })
+                  : rank ? () => open({ key, label, year: rank.year || year }) : undefined;
+                return (
+                  <div key={key} data-indicator={key}>
+                    <IndicatorRow label={label} value={formatValue(key, entry)} note={year}
+                      shares={shares.length ? shares : null} rank={rank} onOpen={show} />
+                  </div>
+                );
+              })}
+              {id === 'economy' && <IndicatorRow label="Exchange rate" value={exchange?.label} />}
+            </Category>
+          ))}
+          <Category id="weather" title="Weather">
+            <IndicatorRow label={capital ? 'Now in ' + capital : 'Current weather'} note={weatherData?.description}
+              value={Number.isFinite(weatherData?.temperature) ? Math.round(weatherData.temperature) + '°C' : null} />
+          </Category>
+          <p className={styles.source}>Sources · World Bank · UNDP (HDI) · ExchangeRate-API · OpenWeatherMap</p>
+        </>
       )}
     </Box>
   );
@@ -366,6 +339,6 @@ IndicatorsModal.propTypes = {
   countryId: PropTypes.string,
   capital: PropTypes.string,
   indicatorsData: PropTypes.object,
-  weatherData: Weather.propTypes.weather,
+  weatherData: PropTypes.shape({ description: PropTypes.string, temperature: PropTypes.number }),
   exchange: PropTypes.shape({ label: PropTypes.string }),
 };
