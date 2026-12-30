@@ -10,6 +10,7 @@ export default function usePhotoGestures({ imageUrl, isOpen, navigate, hasMultip
   const [viewport, setViewport] = useState(null);
   const image = useRef(null);
   const [status, setStatus] = useState('loading');
+  const [aspectRatio, setAspectRatio] = useState(1);
   const [view, setView] = useState(FIT);
   const current = useRef(FIT);
   const pointers = useRef(new Map());
@@ -92,7 +93,8 @@ export default function usePhotoGestures({ imageUrl, isOpen, navigate, hasMultip
   function down(e) {
     const active = pointers.current;
     if (e.button !== 0 || active.size >= 2) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    // Keep the image as the native context-menu target during a long press.
+    e.target.setPointerCapture(e.pointerId);
     const point = { x: e.clientX, y: e.clientY };
     active.set(e.pointerId, point);
     if (active.size === 2) {
@@ -163,7 +165,14 @@ export default function usePhotoGestures({ imageUrl, isOpen, navigate, hasMultip
       ref: setViewport, onPointerDown: down, onPointerMove: move,
       onPointerUp: finish, onPointerCancel: finish, onLostPointerCapture: finish,
     },
-    imageProps: { ref: image, onLoad: () => setStatus('ready'), onError: () => setStatus('error') },
-    view, status, step, reset: () => update(FIT, true),
+    imageProps: {
+      ref: image,
+      onLoad: ({ currentTarget }) => {
+        setAspectRatio(currentTarget.naturalWidth / currentTarget.naturalHeight);
+        setStatus('ready');
+      },
+      onError: () => setStatus('error'),
+    },
+    view, status, aspectRatio, step, reset: () => update(FIT, true),
   };
 }

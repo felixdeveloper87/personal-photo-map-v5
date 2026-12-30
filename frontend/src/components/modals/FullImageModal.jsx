@@ -27,6 +27,7 @@ const FullImageModal = memo(function FullImageModal({
   onPrev,
   hasMultiple,
   countryName,
+  year,
   currentIndex = 0,
   totalCount = 1,
   images = [],
@@ -37,7 +38,7 @@ const FullImageModal = memo(function FullImageModal({
     else onPrev?.();
   }, [hasMultiple, onNext, onPrev]);
 
-  const { viewportProps, imageProps, view, status, step, reset } = usePhotoGestures({
+  const { viewportProps, imageProps, view, status, aspectRatio, step, reset } = usePhotoGestures({
     imageUrl, isOpen, navigate, hasMultiple,
   });
   const { x, y, scale, smooth } = view;
@@ -81,13 +82,6 @@ const FullImageModal = memo(function FullImageModal({
         <Text fontFamily={font.display} fontSize={{ base: 'lg', md: 'xl' }} color={color.text} display={{ base: 'none', sm: 'block' }}>
           PhotoMap
         </Text>
-        {countryName && (
-          <Box px={3} py={1} borderRadius="full" bg={color.primarySoftBg} border="1px solid" borderColor={color.primarySoftBorder} backdropFilter="blur(12px)">
-            <Text {...type.label} color={color.primary} noOfLines={1}>
-              {countryName}
-            </Text>
-          </Box>
-        )}
         {totalCount > 1 && (
           <Box aria-live="polite" flexShrink={0} whiteSpace="nowrap" px={3} py={1} borderRadius="full" {...GLASS}>
             <Text {...type.label} color={color.text}>
@@ -129,7 +123,7 @@ const FullImageModal = memo(function FullImageModal({
             style={{ touchAction: 'none', userSelect: 'none' }}
           >
             {status === 'loading' && <Spinner size="lg" color={color.primary} />}
-            {status === 'error' && <Text role="alert" color={color.text}>Couldn?t load this photo.</Text>}
+            {status === 'error' && <Text role="alert" color={color.text}>Could not load this photo.</Text>}
             <Image
               {...imageProps}
               key={imageUrl}
@@ -141,34 +135,48 @@ const FullImageModal = memo(function FullImageModal({
               w="100%"
               h="100%"
               objectFit="contain"
-              pointerEvents="none"
               opacity={ready ? 1 : 0}
               style={{
+                WebkitTouchCallout: 'default',
                 transform: `translate3d(${x}px, ${y}px, 0) scale(${scale})`,
                 transition: smooth ? 'transform 180ms ease-out, opacity 150ms' : 'opacity 150ms',
               }}
               sx={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none !important' } }}
             />
+            {ready && (countryName || year) && (
+              <HStack
+                aria-live="polite" position="absolute" pointerEvents="none"
+                left={`max(0px, 50% - ${50 * scale * aspectRatio}dvh)`}
+                bottom={`max(0px, 50% - ${50 * scale / aspectRatio}vw)`}
+                ml="max(12px, env(safe-area-inset-left))"
+                mb="calc(16px + env(safe-area-inset-bottom))"
+                maxW={{ base: 'calc(100% - 180px)', md: 'calc(100% - 210px)' }}
+                px={3} py={2} borderRadius="full" spacing={1.5}
+                fontSize={{ base: 'sm', md: 'md' }} fontWeight="600" {...GLASS}
+              >
+                {countryName && <Text isTruncated>{countryName}</Text>}
+                {year && <Text flexShrink={0} color={color.primary}>{year}</Text>}
+              </HStack>
+            )}
           </Center>
 
           <HStack
             position="absolute"
             bottom="calc(16px + env(safe-area-inset-bottom))"
-            left="50%"
-            transform="translateX(-50%)"
+            right="max(12px, env(safe-area-inset-right))"
             spacing={0}
             borderRadius="full"
             p={1}
             {...GLASS}
           >
-            <IconButton aria-label="Zoom out" icon={<FiMinus />} onClick={() => step(1 / 1.5)}
+            <IconButton aria-label="Zoom out" size={{ base: 'sm', md: 'md' }} icon={<FiMinus />} onClick={() => step(1 / 1.5)}
               isDisabled={!ready || scale <= 1} variant="ghost" color="inherit" borderRadius="full" _hover={{ bg: 'whiteAlpha.200' }} />
             <Button aria-label="Reset zoom" title="Reset zoom (0)" onClick={reset}
               variant="ghost" color="inherit" borderRadius="full" _hover={{ bg: 'whiteAlpha.200' }}
-              width="76px" fontSize="sm" fontVariantNumeric="tabular-nums">
+              width={{ base: '60px', md: '76px' }} fontSize="sm" fontVariantNumeric="tabular-nums">
               {Math.round(scale * 100)}%
             </Button>
-            <IconButton aria-label="Zoom in" icon={<FiPlus />} onClick={() => step(1.5)}
+            <IconButton aria-label="Zoom in" size={{ base: 'sm', md: 'md' }} icon={<FiPlus />} onClick={() => step(1.5)}
               isDisabled={!ready || scale >= MAX_SCALE} variant="ghost" color="inherit" borderRadius="full" _hover={{ bg: 'whiteAlpha.200' }} />
           </HStack>
 
@@ -203,6 +211,7 @@ FullImageModal.propTypes = {
   onPrev: PropTypes.func,
   hasMultiple: PropTypes.bool,
   countryName: PropTypes.string,
+  year: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   currentIndex: PropTypes.number,
   totalCount: PropTypes.number,
   images: PropTypes.array,

@@ -11,15 +11,14 @@ import {
   useBreakpointValue,
   Icon,
   Tooltip,
-  IconButton,
   useToast,
 } from '@chakra-ui/react';
-import { IoCheckmark, IoDownload } from 'react-icons/io5';
+import { IoCheckmark } from 'react-icons/io5';
 import { FaDownload } from 'react-icons/fa';
 import { HiPhoto } from 'react-icons/hi2';
 import ModalButton from '../../modals/ModalButton';
 import { ModalState, ToneBadge } from '../../modals/ModalKit';
-import { color as atlas, shadow, tones, type } from '../../../design/tokens';
+import { color as atlas, shadow, tones } from '../../../design/tokens';
 import countries from 'i18n-iso-countries';
 import en from 'i18n-iso-countries/langs/en.json';
 import { DeleteButton } from '../../ui/buttons/CustomButtons';
@@ -32,6 +31,11 @@ const TILE_SIZES = '(min-width: 96em) 12.5vw, (min-width: 80em) 17vw, (min-width
 
 // Registrar nomes de países
 countries.registerLocale(en);
+
+function photoCountry(image) {
+  const code = image.countryId?.toUpperCase();
+  return countries.getName(code, 'en') || code || 'Unknown';
+}
 
 // Animações estilo Apple Photos
 const imageVariants = {
@@ -387,10 +391,7 @@ const PhotoGallery = memo(function PhotoGallery({
             // >>> O(1) e consistente entre "manual" e "Select All"
             const isSelected = selectedSet.has(String(image.id));
 
-            const countryName =
-              countries.getName(image.countryId?.toUpperCase?.(), 'en') ||
-              image.countryId?.toUpperCase?.() ||
-              'Unknown';
+            const countryName = photoCountry(image);
 
             return (
               <motion.div
@@ -424,8 +425,17 @@ const PhotoGallery = memo(function PhotoGallery({
                       : `inset 0 0 0 1px ${atlas.hairlineMid}, ${shadow.md}`,
                   }}
                   transition="all 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)"
-                  role="group"
-                  aria-label={`Image from ${countryName}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Photo from ${countryName} ${image.year || ''}`.trim()}
+                  aria-pressed={isSelectionMode ? isSelected : undefined}
+                  _focusVisible={{ outline: '2px solid', outlineColor: atlas.primary, outlineOffset: '2px' }}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      if (!event.repeat) handleImageClick(index);
+                    }
+                  }}
                   onClick={() => handleImageClick(index)}
                   onMouseDown={() => isSelectionMode && !isDragging && handleDragStart(index)}
                   onMouseEnter={() => isSelectionMode && handleDragMove(index)}
@@ -525,6 +535,7 @@ const PhotoGallery = memo(function PhotoGallery({
                           background: `linear-gradient(110deg, ${shimmerColor1} 0%, ${shimmerColor2} 50%, ${shimmerColor1} 100%)`,
                           backgroundSize: '200% 200%',
                           animation: 'shimmer 1.5s ease-in-out infinite',
+                          pointerEvents: 'none',
                         }}
                       />
                     )}
@@ -550,131 +561,20 @@ const PhotoGallery = memo(function PhotoGallery({
                         filter: isSelected ? 'brightness(0.98) contrast(1.02) saturate(1.05)' : 'none',
                         opacity: imageLoadStates.get(image.id) ? 1 : 0,
                       }}
-                      _groupHover={{ transform: isSelectionMode ? 'scale(1.01)' : 'scale(1.05)' }}
+                      _hover={{ transform: isSelectionMode ? 'scale(1.01)' : 'scale(1.05)' }}
                     />
                   </Box>
 
-                  {/* Rodapé país/ano */}
-                  <Box
-                    position="absolute"
-                    bottom="0"
-                    left="0"
-                    right="0"
+                  <HStack
+                    position="absolute" bottom={0} left={0} right={0} spacing={1}
+                    pointerEvents="none" align="baseline"
                     bg="linear-gradient(transparent, rgba(5,7,11,0.85))"
-                    p={isMobile ? 2 : 3}
-                    color="white"
-                    opacity={0}
-                    _groupHover={{ opacity: 1 }}
-                    transition="opacity 0.3s ease"
+                    px={{ base: 1.5, sm: 2, md: 3 }} pb={{ base: 1.5, md: 3 }} pt={5}
+                    fontSize={{ base: 'xs', md: 'sm' }} fontWeight="600" lineHeight="short"
                   >
-                    <VStack spacing={isMobile ? 0.5 : 1} align="start">
-                      <Text fontSize={isMobile ? 'xs' : 'sm'} fontWeight="600" color={atlas.text} lineHeight="1.2" noOfLines={1}>
-                        {countryName}
-                      </Text>
-                      {image.year && (
-                        <Text {...type.label} color={atlas.primary} noOfLines={1}>
-                          {image.year}
-                        </Text>
-                      )}
-                    </VStack>
-                  </Box>
-
-                  {/* Download Button */}
-                  {!isSelectionMode && (
-                    <IconButton
-                      aria-label="Download image"
-                      icon={<IoDownload />}
-                      position="absolute"
-                      top="8px"
-                      right="8px"
-                      size="sm"
-                      borderRadius="full"
-                      bg="rgba(10,12,17,0.6)"
-                      color={atlas.text}
-                      border="1px solid"
-                      borderColor="rgba(236,231,220,0.14)"
-                      opacity={0}
-                      _groupHover={{ opacity: 1 }}
-                      _hover={{ bg: 'rgba(10,12,17,0.85)', color: atlas.primary }}
-                      _focusVisible={{ opacity: 1, boxShadow: `0 0 0 3px ${atlas.focusRing}` }}
-                      transition="all 0.2s ease"
-                      backdropFilter="blur(8px)"
-                      onClick={async (e) => {
-                        e.stopPropagation();
-                        try {
-                          // Fetch the image as a blob
-                          const response = await fetch(image.url);
-                          const blob = await response.blob();
-
-                          // Check if Web Share API with files is supported (iOS Safari and Android)
-                          const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
-
-                          if (isMobile && navigator.share && navigator.canShare) {
-                            try {
-                              const file = new File([blob], `image-${image.id}.jpg`, { type: blob.type });
-
-                              if (navigator.canShare({ files: [file] })) {
-                                await navigator.share({
-                                  files: [file],
-                                  title: 'Photo',
-                                });
-
-                                toast({
-                                  title: 'Share opened',
-                                  description: 'Use "Save Image" to save to your device',
-                                  status: 'success',
-                                  duration: 3000,
-                                  isClosable: true,
-                                });
-                                return;
-                              }
-                            } catch (shareError) {
-                              // If Web Share fails, fall through to standard download
-                              if (shareError.name === 'AbortError') {
-                                toast({
-                                  title: 'Share cancelled',
-                                  status: 'info',
-                                  duration: 2000,
-                                  isClosable: true,
-                                });
-                                return;
-                              }
-                              // Continue to standard download if share fails
-                            }
-                          }
-
-                          // Standard download for desktop or when Web Share is not available
-                          const url = window.URL.createObjectURL(blob);
-                          const link = document.createElement('a');
-                          link.href = url;
-                          link.download = `image-${image.id}.jpg`;
-                          document.body.appendChild(link);
-                          link.click();
-
-                          // Clean up
-                          document.body.removeChild(link);
-                          window.URL.revokeObjectURL(url);
-
-                          toast({
-                            title: 'Download started',
-                            status: 'success',
-                            duration: 2000,
-                            isClosable: true,
-                          });
-                        } catch (error) {
-                          console.error('Download error:', error);
-                          toast({
-                            title: 'Download failed',
-                            description: error.name === 'AbortError' ? 'Share cancelled' : 'Could not download the image',
-                            status: 'error',
-                            duration: 3000,
-                            isClosable: true,
-                          });
-                        }
-                      }}
-                      zIndex={4}
-                    />
-                  )}
+                    <Text color={atlas.text} isTruncated>{countryName}</Text>
+                    {image.year && <Text color={atlas.primary} flexShrink={0}>{image.year}</Text>}
+                  </HStack>
                 </Box>
               </motion.div>
             );
@@ -695,9 +595,8 @@ const PhotoGallery = memo(function PhotoGallery({
           fullscreenRef={fullscreenRef}
           toggleFullScreen={toggleFullScreen}
           isFullscreen={isFullscreen}
-          countryName={
-            countries.getName(images[currentImageIndex].countryId?.toUpperCase?.(), 'en') || 'Unknown'
-          }
+          countryName={photoCountry(images[currentImageIndex])}
+          year={images[currentImageIndex].year}
           currentIndex={currentImageIndex}
           totalCount={images.length}
         />
