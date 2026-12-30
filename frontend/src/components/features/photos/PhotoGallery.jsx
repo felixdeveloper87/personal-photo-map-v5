@@ -688,6 +688,7 @@ const PhotoGallery = memo(function PhotoGallery({
           isOpen={isOpen}
           onClose={closeModal}
           imageUrl={images[currentImageIndex].url}
+          images={images}
           onNext={showNextImage}
           onPrev={showPrevImage}
           hasMultiple={images.length > 1}

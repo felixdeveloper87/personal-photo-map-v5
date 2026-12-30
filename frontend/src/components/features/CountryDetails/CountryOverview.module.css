@@ -184,6 +184,16 @@
 .essentials dt { color: var(--soft); }
 .essentials dd { margin: 0; font-weight: 500; }
 
+.essentials > .organizations {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.25rem;
+}
+
+.organizations dd { display: inline-flex; align-items: center; gap: 0.5rem; }
+.organizations img { height: 1.125rem; width: auto; border-radius: 2px; }
+
 .neighborsHeading {
   display: flex;
   flex-wrap: wrap;

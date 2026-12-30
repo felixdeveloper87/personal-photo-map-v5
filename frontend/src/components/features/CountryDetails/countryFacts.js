@@ -16,19 +16,39 @@ export function formatCurrencies(currencies) {
   return summarizeList(labels);
 }
 
+// The UN is left out because nearly every country belongs to it.
+const ORGANIZATIONS = [
+  ['eu', 'European Union'],
+  ['african_union', 'African Union'],
+  ['arab_league', 'Arab League'],
+  ['asean', 'ASEAN'],
+  ['commonwealth', 'Commonwealth'],
+  ['nato', 'NATO'],
+  ['opec', 'OPEC'],
+  ['schengen', 'Schengen Area'],
+  ['eurozone', 'Eurozone'],
+  ['brics', 'BRICS'],
+  ['g7', 'G7'],
+  ['g20', 'G20'],
+];
+
+export function countryOrganizations(memberships) {
+  return ORGANIZATIONS
+    .filter(([key]) => memberships?.includes(key))
+    .map(([key, name]) => ({ key, name }));
+}
+
 export function travelEssentials(facts) {
-  const { callingCodes, drivingSide, measurementSystem, temperatureScale, schengen, eurozone } = facts;
+  const { callingCodes, drivingSide, measurementSystem, temperatureScale } = facts;
   const units = [
     temperatureScale && '°' + temperatureScale[0].toUpperCase(),
     measurementSystem,
   ].filter(Boolean).join(', ');
-  const zones = [schengen && 'Schengen Area', eurozone && 'Eurozone'].filter(Boolean).join(', ');
 
   return [
     { label: 'Calling code', value: summarizeList(callingCodes?.map((code) => '+' + code)) },
     { label: 'Drives on the', value: drivingSide },
     { label: 'Units', value: units },
-    { label: 'Part of', value: zones },
   ].filter(({ value }) => value);
 }
 

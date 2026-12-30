@@ -920,8 +920,8 @@ public class CountryInfoService {
             if (hasBasicInfo(info)
                     && info.getBasicInfoExpiresAt() != null
                     && info.getBasicInfoExpiresAt().isAfter(now)
-                    // Linhas salvas antes de existir travelFacts são completadas na próxima visita
-                    && (info.getTravelFacts() != null || !shouldAttemptOptionalFetch(upperCountryId, "travelFacts"))) {
+                    // Linhas salvas sem travelFacts (ou sem memberships) são completadas na próxima visita
+                    && (hasTravelFacts(info) || !shouldAttemptOptionalFetch(upperCountryId, "travelFacts"))) {
                 logger.info("Returning basic country info from cache for: {}", upperCountryId);
                 return info;
             }
@@ -1224,6 +1224,10 @@ public class CountryInfoService {
         return (objects == null || objects.isEmpty()) ? null : objects.get(0);
     }
 
+    private boolean hasTravelFacts(CountryInfo info) {
+        return info.getTravelFacts() != null && info.getTravelFacts().contains("\"memberships\"");
+    }
+
     // Campos que só vêm do RestCountries (World Bank pode preencher população/coordenadas)
     private boolean hasBasicInfo(CountryInfo info) {
         return info.getCapital() != null
@@ -1344,8 +1348,12 @@ public class CountryInfoService {
         facts.put("drivingSide", nestedValue(countryData, "cars", "driving_side"));
         facts.put("measurementSystem", nestedValue(countryData, "units", "measurement_system"));
         facts.put("temperatureScale", nestedValue(countryData, "units", "temperature_scale"));
-        facts.put("schengen", nestedValue(countryData, "memberships", "schengen"));
-        facts.put("eurozone", nestedValue(countryData, "memberships", "eurozone"));
+        facts.put("memberships", countryData.get("memberships") instanceof Map<?, ?> memberships
+            ? memberships.entrySet().stream()
+                .filter(membership -> Boolean.TRUE.equals(membership.getValue()))
+                .map(Map.Entry::getKey)
+                .toList()
+            : List.of());
         facts.put("borders", countryData.get("borders"));
         return facts;
     }

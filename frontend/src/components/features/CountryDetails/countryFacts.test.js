@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import countries from 'i18n-iso-countries';
-import { formatCurrencies, neighborCountries, summarizeList, travelEssentials } from './countryFacts.js';
+import { countryOrganizations, formatCurrencies, neighborCountries, summarizeList, travelEssentials } from './countryFacts.js';
 
 countries.registerLocale(createRequire(import.meta.url)('i18n-iso-countries/langs/en.json'));
 
@@ -23,15 +23,22 @@ test('every currency is shown', () => {
 
 test('essentials skip whatever the API does not know', () => {
   assert.deepEqual(
-    travelEssentials({ callingCodes: ['41'], drivingSide: 'right', measurementSystem: 'metric', temperatureScale: 'Celsius', schengen: true, eurozone: false }),
+    travelEssentials({ callingCodes: ['41'], drivingSide: 'right', measurementSystem: 'metric', temperatureScale: 'Celsius' }),
     [
       { label: 'Calling code', value: '+41' },
       { label: 'Drives on the', value: 'right' },
       { label: 'Units', value: '°C, metric' },
-      { label: 'Part of', value: 'Schengen Area' },
     ]
   );
   assert.deepEqual(travelEssentials({ callingCodes: null, drivingSide: null }), []);
+});
+
+test('organizations keep a fixed order and ignore unlisted ones', () => {
+  assert.deepEqual(
+    countryOrganizations(['un', 'schengen', 'eu']).map(({ name }) => name),
+    ['European Union', 'Schengen Area']
+  );
+  assert.deepEqual(countryOrganizations(undefined), []);
 });
 
 test('neighbors resolve to names, including Kosovo, and mark visited ones', () => {
