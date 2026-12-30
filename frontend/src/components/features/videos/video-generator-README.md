@@ -21,7 +21,8 @@ Se atualizar `src/data/map/countries.json`, regenere os contornos simplificados 
 1. No PC configurado, abra `C:\PhotoMapAI\Start-PhotoMap-AI.cmd` quando o serviço estiver desligado. Na primeira execução, aguarde o ComfyUI iniciar em `127.0.0.1:8188`.
 2. Use o PhotoMap em `http://localhost:5173` no mesmo computador. Permita o acesso à rede local no navegador se solicitado. A origem deve coincidir com a configurada no ComfyUI.
 3. Em **Animate a photo**, escolha uma miniatura, o movimento e a intensidade. **Generate clip** envia ao ComfyUI local uma cópia em PNG de até 768 pixels no lado maior, sem o nome original, EXIF ou áudio. A animação pode alterar detalhes ou rostos.
-4. Confira o resultado antes de escolher **Use clip**. Use **Discard** para recusar a prévia ou **Restore photo** para retirar uma animação aprovada. Repita nas outras fotos desejadas e clique em **Create video**. **Cancel clip** solicita o cancelamento apenas desse trabalho.
+4. Confira a prévia e clique em **Use clip** para incluir a animação. As miniaturas com **Review** têm prévias pendentes. A exportação mantém a foto ou o último clipe aprovado até você confirmar a troca. **Discard** descarta a prévia, **Try again** gera outra versão e **Restore photo** volta à foto original. Confira **Included in video** e a contagem em **Create video**.
+5. Para reaproveitar uma animação anterior, selecione a foto, clique em **Preview saved MP4** e escolha o clipe curto na pasta de saída do ComfyUI. Confirme com **Use clip**. O editor utiliza apenas a imagem do clipe e mantém a trilha da montagem.
 
 O editor mantém as escolhas durante a sessão. O ComfyUI mantém cópias em `ComfyUI_windows_portable\ComfyUI\input` e vídeos em `ComfyUI_windows_portable\ComfyUI\output\PhotoMap`. Descartar uma prévia no PhotoMap preserva esses arquivos no disco. Os originais da galeria permanecem intactos.
 

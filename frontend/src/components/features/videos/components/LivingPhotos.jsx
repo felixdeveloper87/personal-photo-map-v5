@@ -5,6 +5,29 @@ import { color, radius, type } from '../../../../design/tokens';
 import { generateClip, movements, suggestedPhoto } from '../utils/livingPhoto';
 import { loadImage } from '../utils/videoUtils';
 
+// Keep the previous selection if a generated or saved clip cannot be played.
+async function validateClip(blob) {
+  const video = document.createElement('video');
+  const src = URL.createObjectURL(blob);
+  const invalid = new Error('This clip cannot be played. Choose a short MP4 animation.');
+  let timeout;
+  try {
+    await new Promise((resolve, reject) => {
+      timeout = setTimeout(() => reject(invalid), 12000);
+      video.onloadeddata = resolve;
+      video.onerror = () => reject(invalid);
+      video.muted = true;
+      video.preload = 'auto';
+      video.src = src;
+    });
+    if (!video.videoWidth || !Number.isFinite(video.duration) || video.duration <= 0) throw invalid;
+  } finally {
+    clearTimeout(timeout);
+    video.removeAttribute('src');
+    URL.revokeObjectURL(src);
+  }
+}
+
 function ClipPreview({ blob }) {
   const [url, setUrl] = useState();
   useEffect(() => {
@@ -16,29 +39,35 @@ function ClipPreview({ blob }) {
 }
 ClipPreview.propTypes = { blob: PropTypes.object.isRequired };
 
-export default function LivingPhotos({ shots, clips, onChange, onBusy }) {
+export default function LivingPhotos({ shots, clips, onChange, onBusy, drafts, setDrafts }) {
   const [enabled, enable] = useState(false);
   const [selected, select] = useState('');
   const [motion, setMotion] = useState('ambient');
   const [intensity, setIntensity] = useState('subtle');
-  const [draft, setDraft] = useState(null);
+  const fileInput = useRef(null);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const active = useRef(null);
   useEffect(() => () => active.current?.abort(), []);
   const photo = shots.find(s => s.photo.url === selected)?.photo ?? suggestedPhoto(shots);
   const url = photo?.url;
-  const candidate = draft?.url === url ? draft?.blob : null;
-  const approved = clips.get(url);
-  const count = shots.filter(s => clips.has(s.photo.url)).length;
+  const included = clips.get(url);
+  const draft = drafts.get(url);
+  const count = shots.filter(s => s.clip).length;
 
-  async function animate() {
+  async function animate(file) {
     const controller = new AbortController();
     active.current = controller;
-    setStatus('Connecting to local ComfyUI…');
+    setStatus(file ? 'Checking clip…' : 'Connecting to local ComfyUI…');
     setError('');
     onBusy(true);
     try {
+      if (file) {
+        await validateClip(file);
+        controller.signal.throwIfAborted();
+        preview(file);
+        return;
+      }
       const img = await loadImage(url, 12000);
       controller.signal.throwIfAborted();
       // Rasterize a small copy without EXIF, GPS, file name or the original URL.
@@ -49,7 +78,9 @@ export default function LivingPhotos({ shots, clips, onChange, onBusy }) {
       canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
       const blob = await generateClip(canvas, motion, intensity, controller.signal, setStatus);
       controller.signal.throwIfAborted();
-      setDraft({ url, blob });
+      await validateClip(blob);
+      controller.signal.throwIfAborted();
+      preview(blob);
     } catch (e) {
       if (!controller.signal.aborted) {
         setError(e instanceof TypeError ? 'Start PhotoMap AI on this PC and allow local network access. Your photos still work without it.' : e.message);
@@ -61,12 +92,22 @@ export default function LivingPhotos({ shots, clips, onChange, onBusy }) {
     }
   }
 
+  function preview(blob) {
+    setDrafts(previous => {
+      const next = new Map(previous);
+      if (blob) next.set(url, blob);
+      else next.delete(url);
+      return next;
+    });
+    setError('');
+  }
+
   function apply(blob) {
     const next = new Map(clips);
     if (blob) next.set(url, blob);
     else next.delete(url);
     onChange(next);
-    setDraft(null);
+    preview(null);
   }
 
   return (
@@ -76,18 +117,23 @@ export default function LivingPhotos({ shots, clips, onChange, onBusy }) {
         <Button size="sm" variant="outline" aria-expanded={enabled} isDisabled={!!status || !url}
           onClick={() => enable(!enabled)}>{enabled ? 'Collapse' : 'Animate a photo'}</Button>
       </HStack>
-      <Text fontSize="xs" color={color.textSoft}>
-        {count ? count + ' animated · ' : ''}Only approved clips appear in the edit. Originals stay unchanged.
+      <Text fontSize="xs" color={color.textSoft} role="status">
+        {count ? count + (count === 1 ? ' animation included. ' : ' animations included. ') : 'Select “Use clip” to add an animation. '}
+        Originals stay unchanged.
       </Text>
       {enabled && url && <>
         <Flex gap={2} overflowX="auto" pb={2}>
-          {shots.map(({ photo: item }, i) => (
+          {shots.map(({ photo: item, clip }, i) => (
             <Box as="button" type="button" key={i} flexShrink={0} position="relative" disabled={!!status}
               aria-label={'Photo ' + (i + 1)} aria-pressed={item.url === url}
               onClick={() => { select(item.url); setError(''); }}
               border="2px solid" borderColor={item.url === url ? color.primary : 'transparent'} borderRadius={radius.md} overflow="hidden">
               <Image loading="lazy" src={item.url} alt="" boxSize="64px" objectFit="cover" />
-              {clips.has(item.url) && <Box position="absolute" bottom={0} right={0} bg="blackAlpha.800" color="white" px={1}>✓</Box>}
+              {(drafts.has(item.url) || clip) && (
+                <Box position="absolute" bottom={0} right={0} bg="blackAlpha.800" color="white" px={1} fontSize="xs">
+                  {drafts.has(item.url) ? 'Review' : '✓'}
+                </Box>
+              )}
             </Box>
           ))}
         </Flex>
@@ -103,18 +149,29 @@ export default function LivingPhotos({ shots, clips, onChange, onBusy }) {
             <option value="natural">More motion</option>
           </Select>
         </HStack>
-        {(candidate || approved) && <ClipPreview blob={candidate || approved} />}
+        {(draft || included) && <>
+          <Text role="status" fontSize="sm" color={draft ? color.primary : color.accent}>
+            {draft ? (included ? 'New preview · Your previous clip is still in the video.' : 'Preview only · The video still uses the photo.') : '✓ Included in video'}
+          </Text>
+          <ClipPreview blob={draft || included} />
+        </>}
+        <input hidden type="file" accept="video/mp4,.mp4" ref={fileInput} onChange={event => {
+          const file = event.target.files[0];
+          event.target.value = '';
+          if (file) animate(file);
+        }} />
         {error && <Text role="alert" fontSize="sm" color="orange.300">{error}</Text>}
         {status ? <HStack justify="space-between">
           <Text fontSize="sm" role="status">{status}</Text>
           <Button size="sm" onClick={() => { active.current?.abort(); setError('Cancellation requested. Check ComfyUI if the job keeps running.'); }}>Cancel clip</Button>
         </HStack> : <Flex gap={2} wrap="wrap">
-          <Button size="sm" onClick={animate}>{candidate || approved ? 'Try again' : 'Generate clip'}</Button>
-          {candidate && <>
-            <Button size="sm" onClick={() => apply(candidate)}>Use clip</Button>
-            <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>Discard</Button>
+          {draft && <>
+            <Button size="sm" onClick={() => apply(draft)}>Use clip</Button>
+            <Button size="sm" variant="outline" onClick={() => preview(null)}>Discard</Button>
           </>}
-          {!candidate && approved && <Button size="sm" variant="outline" onClick={() => apply(null)}>Restore photo</Button>}
+          <Button size="sm" variant={draft ? 'outline' : 'solid'} onClick={() => animate()}>{draft || included ? 'Try again' : 'Generate clip'}</Button>
+          <Button size="sm" variant="outline" onClick={() => fileInput.current.click()}>Preview saved MP4</Button>
+          {!draft && included && <Button size="sm" variant="outline" onClick={() => apply(null)}>Restore photo</Button>}
         </Flex>}
       </>}
     </VStack>
@@ -123,4 +180,5 @@ export default function LivingPhotos({ shots, clips, onChange, onBusy }) {
 LivingPhotos.propTypes = {
   shots: PropTypes.array.isRequired, clips: PropTypes.instanceOf(Map).isRequired,
   onChange: PropTypes.func.isRequired, onBusy: PropTypes.func.isRequired,
+  drafts: PropTypes.instanceOf(Map).isRequired, setDrafts: PropTypes.func.isRequired,
 };

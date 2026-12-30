@@ -37,7 +37,7 @@ test('AI suggestions prefer analyzed landscapes and never change the edit', () =
   assert.ok(shots.every(s => !s.clip));
 });
 
-test('approved clips follow their photo when the selection changes and have time to play', () => {
+test('included clips follow their photo when the selection changes and have time to play', () => {
   const photo = Object.freeze({ url: 'a' });
   const clip = new Blob(['test']);
   const clips = new Map([[photo.url, clip]]);

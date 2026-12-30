@@ -22,10 +22,12 @@ export function playback(shots, photos) {
     return [{ video, start, end, ready, playing: false }];
   });
   let last = -1;
+  let playbackError;
   return {
     images,
     ready: Promise.all(clips.map(c => c.ready)),
     sync(time, paused = false) {
+      if (playbackError) throw playbackError;
       for (const clip of clips) {
         const { video, start, end } = clip;
         if (time < start || time >= end || time < last) {
@@ -35,7 +37,10 @@ export function playback(shots, photos) {
         if (time < start || time >= end || clip.playing || paused) continue;
         video.playbackRate = Math.max(0.25, Math.min(8, video.duration / (end - start)));
         video.currentTime = (time - start) * video.playbackRate;
-        video.play().catch(() => { clip.playing = false; });
+        video.play().catch(error => {
+          if (error.name !== 'AbortError') playbackError = error;
+          clip.playing = false;
+        });
         clip.playing = true;
       }
       last = time;

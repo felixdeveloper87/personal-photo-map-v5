@@ -41,12 +41,15 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
   const [audio, setAudio] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [clips, setClips] = useState(() => new Map());
+  const [drafts, setDrafts] = useState(() => new Map());
   const [animating, setAnimating] = useState(false);
   const { photos, pending, progress: checked, total, notice, skipAnalysis } =
     usePhotoAnalysis(images, settings.all, isLoggedIn);
   const shots = useMemo(() => planEdit(photos, settings.style, audio, settings.title.trim(), clips),
     [photos, settings.style, audio, settings.title, clips]);
   const seconds = Math.round(shots.at(-1)?.end || 0);
+  const animated = shots.filter(shot => shot.clip).length;
+  const unreviewed = shots.filter(shot => drafts.has(shot.photo.url)).length;
 
   async function changeAudio(file) {
     setAudio(null);
@@ -99,7 +102,8 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
           )}
 
           {!isBusy && !videoUrl && !pending && (
-            <LivingPhotos shots={shots} clips={clips} onChange={setClips} onBusy={setAnimating} />
+            <LivingPhotos shots={shots} clips={clips} onChange={setClips} onBusy={setAnimating}
+              drafts={drafts} setDrafts={setDrafts} />
           )}
 
           {/* Hidden canvas used for rendering */}
@@ -170,6 +174,11 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
 
       {/* Sticky actions */}
       <Box borderTop="1px solid" borderColor={color.hairline} bg="rgba(8,10,15,0.35)" p={{ base: 4, md: 5 }}>
+        {!isBusy && !videoUrl && unreviewed > 0 && (
+          <Text role="status" color={color.primary} fontSize="sm" mb={2}>
+            {unreviewed} {unreviewed === 1 ? 'preview excluded' : 'previews excluded'}. Select “Use clip” to include each one.
+          </Text>
+        )}
         <ModalActions align="center">
           {onClose && (
             <ModalButton variant="secondary" size="lg" onClick={onClose}>
@@ -185,7 +194,7 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
               onClick={() => generateVideo(shots, { ...settings, title: settings.title.trim() }, audio)}
               isDisabled={!shots.length || analyzing || pending || animating}
             >
-              Create video
+              {animated ? 'Create video · ' + animated + (animated === 1 ? ' animation' : ' animations') : 'Create video'}
             </ModalButton>
           )}
 

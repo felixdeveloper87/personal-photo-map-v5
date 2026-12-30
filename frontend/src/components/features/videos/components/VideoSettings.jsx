@@ -59,8 +59,14 @@ function Preview({ shots, resolution, title, audio }) {
           lastLoop = loop;
         }
         const time = paused ? 0.4 : elapsed % duration;
-        player.sync(time, paused);
-        draw(time);
+        try {
+          player.sync(time, paused);
+          draw(time);
+        } catch {
+          source?.stop();
+          setError(true);
+          return;
+        }
         if (!paused) frame = requestAnimationFrame(tick);
       };
       tick();
