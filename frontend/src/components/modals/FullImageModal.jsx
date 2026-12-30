@@ -6,6 +6,7 @@ import {
 } from '@chakra-ui/react';
 import { FiMinus, FiPlus, FiX, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import usePhotoGestures, { MAX_SCALE } from './usePhotoGestures';
+import PhotoWatermark from '../ui/PhotoWatermark';
 import logo from '../../assets/logo.png';
 import { color, font, type } from '../../design/tokens';
 
@@ -144,19 +145,20 @@ const FullImageModal = memo(function FullImageModal({
               sx={{ '@media (prefers-reduced-motion: reduce)': { transition: 'none !important' } }}
             />
             {ready && (countryName || year) && (
-              <HStack
-                aria-live="polite" position="absolute" pointerEvents="none"
+              // Spans the photo's bottom edge; the gradient keeps the watermark readable on bright shots.
+              <Box
+                position="absolute" pointerEvents="none"
                 left={`max(0px, 50% - ${50 * scale * aspectRatio}dvh)`}
+                right={`max(0px, 50% - ${50 * scale * aspectRatio}dvh)`}
                 bottom={`max(0px, 50% - ${50 * scale / aspectRatio}vw)`}
-                ml="max(12px, env(safe-area-inset-left))"
-                mb="calc(16px + env(safe-area-inset-bottom))"
-                maxW={{ base: 'calc(100% - 180px)', md: 'calc(100% - 210px)' }}
-                spacing={1.5} fontSize={{ base: 'xs', md: 'sm' }} fontWeight="400"
-                color="rgba(236,231,220,0.8)" textShadow="0 1px 3px rgba(0,0,0,0.75)"
+                pt={{ base: 14, md: 20 }}
+                pb="calc(18px + env(safe-area-inset-bottom))"
+                pl="max(16px, env(safe-area-inset-left))"
+                pr={{ base: '180px', md: '210px' }}
+                bg="linear-gradient(transparent, rgba(5,7,11,0.45) 55%, rgba(5,7,11,0.7))"
               >
-                {countryName && <Text isTruncated>{countryName}</Text>}
-                {year && <Text flexShrink={0}>{year}</Text>}
-              </HStack>
+                <PhotoWatermark countryName={countryName} year={year} size="lg" aria-live="polite" />
+              </Box>
             )}
           </Center>
 

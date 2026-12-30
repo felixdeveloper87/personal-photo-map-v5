@@ -4,7 +4,6 @@ import {
   Box,
   Image,
   useDisclosure,
-  Text,
   VStack,
   SimpleGrid,
   HStack,
@@ -22,6 +21,7 @@ import { color as atlas, shadow, tones } from '../../../design/tokens';
 import countries from 'i18n-iso-countries';
 import en from 'i18n-iso-countries/langs/en.json';
 import { DeleteButton } from '../../ui/buttons/CustomButtons';
+import PhotoWatermark from '../../ui/PhotoWatermark';
 import FullImageModal from '../../modals/FullImageModal';
 import { motion } from 'framer-motion';
 import { buildImageSrcSet, buildSizedImageUrl } from '../../../utils/apiConfig';
@@ -565,17 +565,13 @@ const PhotoGallery = memo(function PhotoGallery({
                     />
                   </Box>
 
-                  <HStack
-                    position="absolute" bottom={0} left={0} right={0} spacing={1}
-                    pointerEvents="none" align="baseline"
-                    bg="linear-gradient(transparent, rgba(5,7,11,0.5))"
-                    px={{ base: 1.5, sm: 2, md: 3 }} pb={{ base: 1.5, md: 3 }} pt={4}
-                    fontSize={{ base: '10px', md: 'xs' }} fontWeight="400" lineHeight="short"
-                    color="rgba(236,231,220,0.85)" textShadow="0 1px 2px rgba(0,0,0,0.6)"
+                  <Box
+                    position="absolute" bottom={0} left={0} right={0} pointerEvents="none"
+                    bg="linear-gradient(transparent, rgba(5,7,11,0.6) 45%, rgba(5,7,11,0.78))"
+                    px={{ base: 1.5, sm: 2, md: 3 }} pb={{ base: 1.5, md: 3 }} pt={6}
                   >
-                    <Text isTruncated>{countryName}</Text>
-                    {image.year && <Text flexShrink={0}>{image.year}</Text>}
-                  </HStack>
+                    <PhotoWatermark countryName={countryName} year={image.year} />
+                  </Box>
                 </Box>
               </motion.div>
             );
