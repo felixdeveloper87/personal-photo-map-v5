@@ -307,9 +307,6 @@ const calculateImageDimensions = (img, canvas, fitMode = 'fill', smartCrop = 'ce
  * @returns {Object} Coordenadas e dimensões
  */
 const calculateSmartCrop = (img, canvas, cropType) => {
-  const imgAspect = img.width / img.height;
-  const canvasAspect = canvas.width / canvas.height;
-  
   // Calcular dimensões para preencher o canvas mantendo aspect ratio
   let scaleX = canvas.width / img.width;
   let scaleY = canvas.height / img.height;

@@ -9,6 +9,7 @@ import { HiArrowDownTray, HiFilm, HiStop } from 'react-icons/hi2';
 import { AuthContext } from '../../../../context/AuthContext';
 import { useVideoGenerator } from '../hooks/useVideoGenerator';
 import VideoSettings from './VideoSettings';
+import LivingPhotos from './LivingPhotos';
 import ModalButton from '../../../modals/ModalButton';
 import { ModalActions, ModalNotice, Panel, ToneBadge, ToneProgress } from '../../../modals/ModalKit';
 import { color, radius, type } from '../../../../design/tokens';
@@ -26,6 +27,7 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
     resetVideo,
     isGenerating,
     progress,
+    stage,
     videoUrl,
     isConverting,
     conversionProgress,
@@ -35,13 +37,15 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
     stopGeneration,
   } = useVideoGenerator();
 
-  const [settings, setSettings] = useState({ style: 'flow', resolution: 'stories-hd', all: false, title: '' });
+  const [settings, setSettings] = useState({ style: 'travel', resolution: 'stories-hd', all: false, title: '' });
   const [audio, setAudio] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [clips, setClips] = useState(() => new Map());
+  const [animating, setAnimating] = useState(false);
   const { photos, pending, progress: checked, total, notice, skipAnalysis } =
     usePhotoAnalysis(images, settings.all, isLoggedIn);
-  const shots = useMemo(() => planEdit(photos, settings.style, audio, settings.title.trim()),
-    [photos, settings.style, audio, settings.title]);
+  const shots = useMemo(() => planEdit(photos, settings.style, audio, settings.title.trim(), clips),
+    [photos, settings.style, audio, settings.title, clips]);
   const seconds = Math.round(shots.at(-1)?.end || 0);
 
   async function changeAudio(file) {
@@ -75,7 +79,7 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
           <HStack justify="space-between">
             <Text {...type.eyebrow} color={color.primary}>Your edit</Text>
             <Text fontSize="sm" color={color.textSoft}>
-              {shots.length} photos · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
+              {shots.length} {shots.length === 1 ? 'photo' : 'photos'} · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
             </Text>
           </HStack>
           {pending && (
@@ -90,8 +94,12 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
           {!pending && notice && <Text fontSize="xs" color={color.textSoft}>{notice}</Text>}
           {!isBusy && !videoUrl && (
             <VideoSettings shots={shots} count={images.length} settings={settings} onChange={setSettings}
-              audio={audio} onAudio={changeAudio} analyzing={analyzing}
+              audio={audio} onAudio={changeAudio} analyzing={analyzing} animating={animating}
               onStartChange={seconds => setAudio(audioAt(audio, seconds))} />
+          )}
+
+          {!isBusy && !videoUrl && !pending && (
+            <LivingPhotos shots={shots} clips={clips} onChange={setClips} onBusy={setAnimating} />
           )}
 
           {/* Hidden canvas used for rendering */}
@@ -101,14 +109,14 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
             <Panel tone="brand">
               <HStack justify="space-between" mb={3}>
                 <Text fontWeight="600" color={color.text} fontSize="sm">
-                  {progress === 100 ? 'Finalizing video…' : 'Creating video…'}
+                  {progress === 100 ? 'Finalizing video…' : stage + '…'}
                 </Text>
                 <Text {...type.data} fontSize="sm" color={color.primary}>
                   {progress}%
                 </Text>
               </HStack>
               <ToneProgress value={progress} tone={progress === 100 ? 'success' : 'brand'} h="8px" />
-              {progress < 100 && (
+              {progress < 100 && stage === 'Recording video' && (
                 <Text fontSize="xs" color={color.textMuted} mt={2.5}>
                   Keep this tab visible while recording.
                 </Text>
@@ -175,15 +183,15 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
               size="lg"
               leftIcon={<HiFilm />}
               onClick={() => generateVideo(shots, { ...settings, title: settings.title.trim() }, audio)}
-              isDisabled={!shots.length || analyzing || pending}
+              isDisabled={!shots.length || analyzing || pending || animating}
             >
               Create video
             </ModalButton>
           )}
 
           {isBusy && (
-            <ModalButton variant="danger" size="lg" leftIcon={<HiStop />} onClick={stopGeneration} isDisabled={isConverting}>
-              {isConverting ? 'Converting…' : 'Stop generation'}
+            <ModalButton variant="danger" size="lg" leftIcon={<HiStop />} onClick={stopGeneration}>
+              Stop generation
             </ModalButton>
           )}
 

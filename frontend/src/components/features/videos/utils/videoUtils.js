@@ -137,7 +137,7 @@ export const convertWebMToMP4 = async (webmBlob, ffmpeg, onProgress) => {
       });
     }
 
-    await ffmpeg.exec([
+    const exitCode = await ffmpeg.exec([
       '-i', 'input.webm',
       '-c:v', 'libx264',          // H.264 codec for maximum compatibility
       '-preset', 'medium',         // Balance between speed and compression
@@ -149,6 +149,7 @@ export const convertWebMToMP4 = async (webmBlob, ffmpeg, onProgress) => {
       '-avoid_negative_ts', 'make_zero', // Evitar problemas de timestamp
       'output.mp4'
     ]);
+    if (exitCode !== 0) throw new Error('FFmpeg conversion failed');
 
     // Read the converted file
     const mp4Data = await ffmpeg.readFile('output.mp4');
@@ -325,7 +326,8 @@ export const getResolutionSettings = () => ({
   '1440p': { width: 2560, height: 1440 },
   // Formatos verticais para Stories/Reels
   'stories-hd': { width: 1080, height: 1920 }, // 9:16 - Instagram Stories, TikTok
-  'stories-4k': { width: 1440, height: 2560 }, // 9:16 - 4K vertical
+  'stories-4k': { width: 2160, height: 3840 },
+  'wide-4k': { width: 3840, height: 2160 },
   'reel-standard': { width: 1080, height: 1350 }, // 4:5 - Instagram Feed
 });
 

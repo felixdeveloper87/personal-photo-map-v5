@@ -10,6 +10,27 @@ Abra http://localhost:5173, entre na sua conta e clique em **Generate video** nu
 
 O ícone e o nome PhotoMap ficam no canto superior direito na prévia e no vídeo exportado. Em **Add audio**, escolha uma faixa e ajuste **Music starts at** para pular a introdução. Use as setas do teclado para ajustar em décimos de segundo ou **Reset** para voltar a zero. O último segundo fica reservado para reprodução. Se faltar música, a repetição começa no ponto escolhido. A análise de ritmo considera apenas o trecho restante.
 
+## Travel Guide
+
+O estilo inicial mostra o país e o ano na abertura de cada etapa. A linha entre países usa os pontos de referência do mapa local, por isso é ilustrativa. A contagem final considera as fotos incluídas no vídeo. Selecione **Include all** para manter toda a seleção. Em **9:16 Reel** e **16:9 Wide**, **Export in 4K** aumenta a resolução de saída. A IA gera clipes menores, ampliados no vídeo final.
+
+Se atualizar `src/data/map/countries.json`, regenere os contornos simplificados com `node frontend/src/components/features/videos/utils/buildAtlas.mjs` na raiz do projeto.
+
+## Living Photos no Windows
+
+1. No PC configurado, abra `C:\PhotoMapAI\Start-PhotoMap-AI.cmd` quando o serviço estiver desligado. Na primeira execução, aguarde o ComfyUI iniciar em `127.0.0.1:8188`.
+2. Use o PhotoMap em `http://localhost:5173` no mesmo computador. Permita o acesso à rede local no navegador se solicitado. A origem deve coincidir com a configurada no ComfyUI.
+3. Em **Animate a photo**, escolha uma miniatura, o movimento e a intensidade. **Generate clip** envia ao ComfyUI local uma cópia em PNG de até 768 pixels no lado maior, sem o nome original, EXIF ou áudio. A animação pode alterar detalhes ou rostos.
+4. Confira o resultado antes de escolher **Use clip**. Use **Discard** para recusar a prévia ou **Restore photo** para retirar uma animação aprovada. Repita nas outras fotos desejadas e clique em **Create video**. **Cancel clip** solicita o cancelamento apenas desse trabalho.
+
+O editor mantém as escolhas durante a sessão. O ComfyUI mantém cópias em `ComfyUI_windows_portable\ComfyUI\input` e vídeos em `ComfyUI_windows_portable\ComfyUI\output\PhotoMap`. Descartar uma prévia no PhotoMap preserva esses arquivos no disco. Os originais da galeria permanecem intactos.
+
+Para instalar em outro PC com NVIDIA, use o [ComfyUI portátil](https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.50.0) e os [três modelos do Wan 2.2 TI2V 5B](https://docs.comfy.org/tutorials/video/wan/wan2_2) nas pastas padrão do ComfyUI. Execute na pasta portátil
+
+```powershell
+.\python_embeded\python.exe -s ComfyUI\main.py --windows-standalone-build --disable-auto-launch --offline --listen 127.0.0.1 --enable-cors-header http://localhost:5173
+```
+
 ## Fluxo de edição
 
 - `hooks/usePhotoAnalysis.js` inicia um worker por análise e o encerra ao sair do editor. Com mais de 300 fotos, a seleção padrão analisa uma amostra cronológica de 300. **Include all** desativa tanto a amostragem quanto a seleção. **Skip** mantém a montagem básica.
@@ -18,7 +39,7 @@ O ícone e o nome PhotoMap ficam no canto superior direito na prévia e no víde
 - `utils/reel.js` seleciona até 24 destaques, privilegia imagens de abertura e encerramento dentro do mesmo dia e capítulo e adapta a duração conforme o estilo, a energia e as mudanças de ano ou país. A data usa o ano da coleção e o nome do arquivo quando disponível.
 - `services/video/audioProcessor.js` estima o andamento entre 60 e 180 BPM. Sem uma pulsação regular, os cortes usam os ataques detectados ou o ritmo do estilo. Uma faixa curta é repetida na gravação.
 - `utils/reelRenderer.js` desenha a prévia e a exportação. Usa os limites do conjunto de rostos com margem para cabeça e queixo. Se um recorte cortar o grupo, entra o fundo desfocado. Sem rostos, usa a distribuição de detalhes.
-- `hooks/useVideoGenerator.js` grava o Canvas em tempo real. O navegador tenta gerar MP4 diretamente. O FFmpeg local converte WebM quando necessário. Se a conversão falhar, o arquivo permanece WebM.
+- `utils/exportMp4.js` usa Mediabunny e WebCodecs para codificar os quadros em H.264 e o áudio em AAC. Quando indisponíveis, `hooks/useVideoGenerator.js` usa MediaRecorder em tempo real e FFmpeg.wasm para converter WebM em MP4. Se a conversão falhar, o arquivo permanece WebM.
 
 ## Modelos locais
 
@@ -36,7 +57,7 @@ O Vite empacota os módulos WebAssembly do MediaPipe e FFmpeg. A análise usa ce
 Na pasta `frontend`, execute
 
 ```powershell
-node src/components/features/videos/utils/reel.test.js
+node --test src/components/features/videos/utils/*.test.js
 npm.cmd run build
 ```
 

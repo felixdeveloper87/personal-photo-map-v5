@@ -74,7 +74,8 @@ export function highlights(photos, limit) {
   }));
   const unique = [];
   for (const item of ranked.sort((a, b) => b.score - a.score)) {
-    if (!unique.some(other => similarity(item.photo.analysis, other.photo.analysis) === 1)) unique.push(item);
+    if (!unique.some(other => !chapterChange(item.photo, other.photo) &&
+      similarity(item.photo.analysis, other.photo.analysis) === 1)) unique.push(item);
   }
   unique.sort((a, b) => a.index - b.index);
   if (unique.length <= limit) return unique.map(({ photo }) => photo);

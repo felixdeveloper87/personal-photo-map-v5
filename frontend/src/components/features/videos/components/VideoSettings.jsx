@@ -7,6 +7,7 @@ import { loadVideoBrand } from '../utils/videoBrand';
 import { candidateLimit } from '../hooks/usePhotoAnalysis';
 import { createRenderer, styles } from '../utils/reel';
 import { loadImage, getResolutionSettings } from '../utils/videoUtils';
+import { playback } from '../utils/clipPlayback';
 
 function Preview({ shots, resolution, title, audio }) {
   const [sound, setSound] = useState(null);
@@ -23,7 +24,7 @@ function Preview({ shots, resolution, title, audio }) {
   const { width, height } = getResolutionSettings()[resolution];
   useEffect(() => {
     let cancelled = false;
-    let frame, source;
+    let frame, source, player;
     setError(false);
     const sample = shots.slice(0, 5);
     if (!sample.length) return;
@@ -36,9 +37,12 @@ function Preview({ shots, resolution, title, audio }) {
         ready: Promise.all([loadVideoBrand(), ...urls.map(url => loadImage(url, 12000))]),
       };
     }
-    assets.current.ready.then(([brand, ...images]) => {
+    assets.current.ready.then(async ([brand, ...images]) => {
       if (cancelled) return;
-      const draw = createRenderer(ref.current, sample, images, title, brand);
+      player = playback(sample, images);
+      await player.ready;
+      if (cancelled) return;
+      const draw = createRenderer(ref.current, sample, player.images, title, brand);
       const duration = sample.at(-1).end;
       const audible = !paused && audio && sound;
       const clock = () => audible ? sound.currentTime : performance.now() / 1000;
@@ -54,7 +58,9 @@ function Preview({ shots, resolution, title, audio }) {
           source.start(0, audio.startTime + (elapsed % duration) % loopDuration(audio));
           lastLoop = loop;
         }
-        draw(paused ? 0.4 : elapsed % duration);
+        const time = paused ? 0.4 : elapsed % duration;
+        player.sync(time, paused);
+        draw(time);
         if (!paused) frame = requestAnimationFrame(tick);
       };
       tick();
@@ -67,6 +73,7 @@ function Preview({ shots, resolution, title, audio }) {
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
+      player?.dispose();
       source?.stop();
     };
   }, [shots, title, paused, resolution, audio, sound]);
@@ -78,7 +85,7 @@ function Preview({ shots, resolution, title, audio }) {
       {error ? <Text color={color.textSoft}>Preview unavailable</Text> : (
         <HStack>
           <Button variant="ghost" size="xs" onClick={() => setPaused(!paused)}>
-            {paused ? 'Play' : 'Pause'} · First {Math.min(5, shots.length)} photos
+            {paused ? 'Play' : 'Pause'} · First {Math.min(5, shots.length)} {shots.length === 1 ? 'photo' : 'photos'}
           </Button>
           {audio && <Button size="xs" variant="ghost" aria-pressed={!!sound} onClick={() => {
             if (sound) setSound(null);
@@ -98,10 +105,16 @@ function timestamp(seconds) {
   return Math.floor(tenths / 600) + ':' + ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
 }
 
-export default function VideoSettings({ shots, count, settings, onChange, audio, onAudio, analyzing, onStartChange }) {
+export default function VideoSettings({ shots, count, settings, onChange, audio, onAudio, analyzing, animating, onStartChange }) {
   const start = audio?.startTime;
   const maxStart = audio ? latestStart(audio.buffer) : 0;
   const update = patch => onChange({ ...settings, ...patch });
+  const ultra = settings.resolution.endsWith('-4k');
+  const format = ultra ? (settings.resolution === 'wide-4k' ? '1080p' : 'stories-hd') : settings.resolution;
+  const chooseFormat = (id, high) => {
+    const uhd = { '1080p': 'wide-4k', 'stories-hd': 'stories-4k' };
+    update({ resolution: high && uhd[id] ? uhd[id] : id });
+  };
   return (
     <Flex direction={{ base: 'column', md: 'row' }} gap={5}>
       <Preview shots={shots} resolution={settings.resolution} title={settings.title.trim()} audio={audio} />
@@ -123,18 +136,26 @@ export default function VideoSettings({ shots, count, settings, onChange, audio,
         </VStack>
         <SimpleGrid columns={3} spacing={2}>
           {Object.entries({ 'stories-hd': '9:16 Reel', 'reel-standard': '4:5 Feed', '1080p': '16:9 Wide' }).map(([id, label]) => (
-            <Button key={id} size="sm" fontSize="xs" px={1} aria-pressed={settings.resolution === id}
-              variant="outline" color={settings.resolution === id ? color.primary : color.textSoft}
-              borderColor={settings.resolution === id ? color.primary : color.hairlineMid}
-              onClick={() => update({ resolution: id })}>{label}</Button>
+            <Button key={id} size="sm" fontSize="xs" px={1} aria-pressed={format === id}
+              variant="outline" color={format === id ? color.primary : color.textSoft}
+              borderColor={format === id ? color.primary : color.hairlineMid}
+              onClick={() => chooseFormat(id, ultra)}>{label}</Button>
           ))}
         </SimpleGrid>
+        {format !== 'reel-standard' && (
+          <Box>
+            <Checkbox size="sm" isChecked={ultra} onChange={e => chooseFormat(format, e.target.checked)}>
+              Export in 4K
+            </Checkbox>
+            {ultra && <Text fontSize="xs" color={color.textSoft}>Larger file. AI clips are upscaled during export.</Text>}
+          </Box>
+        )}
         {(count > shots.length || settings.all) && (
           <Box>
-            <Checkbox size="sm" isChecked={settings.all} onChange={e => update({ all: e.target.checked })}>
+            <Checkbox size="sm" isDisabled={animating} isChecked={settings.all} onChange={e => update({ all: e.target.checked })}>
               Include all {count} photos
             </Checkbox>
-            {!settings.all && <Text fontSize="xs" color={color.textSoft}>Selected {shots.length} highlights from {Math.min(count, candidateLimit)} photos.</Text>}
+            {!settings.all && <Text fontSize="xs" color={color.textSoft}>Selected {shots.length} {shots.length === 1 ? 'highlight' : 'highlights'} from {Math.min(count, candidateLimit)} photos.</Text>}
           </Box>
         )}
         <Input placeholder="Opening title (optional)" aria-label="Opening title" size="sm" maxLength={44}
@@ -201,4 +222,5 @@ VideoSettings.propTypes = {
   onStartChange: PropTypes.func.isRequired,
   onAudio: PropTypes.func.isRequired,
   analyzing: PropTypes.bool.isRequired,
+  animating: PropTypes.bool,
 };

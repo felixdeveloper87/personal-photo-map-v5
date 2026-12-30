@@ -5,6 +5,7 @@ import { loadImage, getMediaRecorderOptions, initializeFFmpeg, convertWebMToMP4,
   getResolutionSettings, generateFileName, downloadBlob } from '../utils/videoUtils';
 import { loadVideoBrand } from '../utils/videoBrand';
 import { createRenderer } from '../utils/reel';
+import { playback } from '../utils/clipPlayback';
 
 async function prepareImages(shots, signal, onProgress) {
   const images = [];
@@ -22,7 +23,7 @@ function record(canvas, render, duration, music, signal, onProgress) {
   const stream = canvas.captureStream(30);
   for (const track of music?.stream.getAudioTracks() ?? []) stream.addTrack(track);
   return new Promise((resolve, reject) => {
-    const recorder = new MediaRecorder(stream, getMediaRecorderOptions());
+    const recorder = new MediaRecorder(stream, getMediaRecorderOptions(Math.max(8000000, canvas.width * canvas.height * 5)));
     const chunks = [];
     let frame;
     const stop = () => {
@@ -70,6 +71,7 @@ export const useVideoGenerator = () => {
   const active = useRef(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [stage, setStage] = useState('');
   const [videoUrl, setVideoUrl] = useState(null);
   const [isConverting, setIsConverting] = useState(false);
   const [conversionProgress, setConversionProgress] = useState(0);
@@ -91,8 +93,9 @@ export const useVideoGenerator = () => {
     active.current = controller;
     const { signal } = controller;
     setIsGenerating(true);
+    setStage('Preparing photos');
     setProgress(0);
-    let context;
+    let context, player;
     try {
       if (audio) {
         context = new AudioContext();
@@ -106,12 +109,36 @@ export const useVideoGenerator = () => {
       });
       signal.throwIfAborted();
       const duration = shots.at(-1).end;
-      const render = createRenderer(canvas, shots, images, title, brand);
-      const music = audio && soundtrack(context, audio, duration);
-      let blob = await record(canvas, render, duration, music, signal, p => setProgress(10 + Math.round(p * 90)));
+      const report = p => {
+        if (!signal.aborted) setProgress(10 + Math.round(p * 90));
+      };
+      let blob;
+      if (window.VideoEncoder) {
+        setStage('Encoding MP4');
+        try {
+          const { exportMp4 } = await import('../utils/exportMp4');
+          blob = await exportMp4(canvas, shots, images, title, brand, audio, signal, report);
+        } catch (error) {
+          signal.throwIfAborted();
+          console.warn('Using real-time video recording', error);
+        }
+      }
+      if (!blob) {
+        signal.throwIfAborted();
+        setStage('Recording video');
+        player = playback(shots, images);
+        await player.ready;
+        signal.throwIfAborted();
+        const draw = createRenderer(canvas, shots, player.images, title, brand);
+        const music = audio && soundtrack(context, audio, duration);
+        blob = await record(canvas, time => {
+          player.sync(time);
+          draw(time);
+        }, duration, music, signal, report);
+      }
       signal.throwIfAborted();
-      setIsGenerating(false);
       if (!blob.type.includes('mp4')) {
+        setIsGenerating(false);
         setIsConverting(true);
         setConversionProgress(0);
         let ffmpeg;
@@ -119,7 +146,9 @@ export const useVideoGenerator = () => {
           ffmpeg = await initializeFFmpeg();
           signal.throwIfAborted();
           signal.addEventListener('abort', () => ffmpeg.terminate(), { once: true });
-          blob = await convertWebMToMP4(blob, ffmpeg, setConversionProgress);
+          blob = await convertWebMToMP4(blob, ffmpeg, value => {
+            if (!signal.aborted) setConversionProgress(Math.min(100, Math.max(value, 0)));
+          });
         } catch {
           if (!signal.aborted) toast({ title: 'MP4 unavailable. Your WebM is ready.', status: 'warning' });
         } finally {
@@ -136,6 +165,7 @@ export const useVideoGenerator = () => {
         toast({ title: 'Could not create video', description: 'Check that the selected photos load and try again.', status: 'error' });
       }
     } finally {
+      player?.dispose();
       context?.close();
       if (active.current === controller) {
         active.current = null;
@@ -219,11 +249,8 @@ export const useVideoGenerator = () => {
 
   function stopGeneration() {
     active.current?.abort();
-    active.current = null;
-    setIsGenerating(false);
-    setIsConverting(false);
   }
 
-  return { canvasRef, isGenerating, progress, videoUrl, isConverting, conversionProgress,
+  return { canvasRef, isGenerating, progress, stage, videoUrl, isConverting, conversionProgress,
     mp4VideoUrl, generateVideo, downloadVideo, stopGeneration, resetVideo };
 };

@@ -1,3 +1,4 @@
+import { outline } from './atlas.js';
 const clamp = (x, min = 0, max = 1) => Math.min(max, Math.max(min, x));
 const smooth = t => t * t * (3 - 2 * t);
 
@@ -49,6 +50,47 @@ function drawPhoto(ctx, img, shot, motion, backgrounds, extra, pan) {
   }
 
   ctx.drawImage(img, x, y, dw, dh);
+}
+
+let land;
+function drawGuide(ctx, { place, from, label }, elapsed, remaining) {
+  const { width, height } = ctx.canvas;
+  const unit = Math.min(width, height) / 1000;
+  ctx.save();
+  ctx.globalAlpha = clamp(Math.min(elapsed / 0.35, (remaining - 0.25) / 0.45));
+  ctx.translate(42 * unit, 48 * unit);
+  ctx.scale(unit, unit);
+  ctx.fillStyle = 'rgba(9, 17, 26, 0.85)';
+  ctx.beginPath();
+  ctx.roundRect(0, 0, 420, place ? 256 : 76, 22);
+  ctx.fill();
+  if (place) {
+    ctx.save();
+    ctx.translate(30, 10);
+    land ??= new Path2D(outline);
+    ctx.fillStyle = '#48626b';
+    ctx.fill(land);
+    const [, x, y] = place;
+    const [, x0, y0] = from || place;
+    const t = smooth(clamp((elapsed - 0.2) / 1.4));
+    ctx.strokeStyle = ctx.fillStyle = '#ffca80';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let j = 0; j <= 48; j++) {
+      const f = t * j / 48;
+      ctx.lineTo(x0 + (x - x0) * f, y0 + (y - y0) * f - Math.min(24, Math.abs(x - x0) / 4) * Math.sin(Math.PI * f));
+    }
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x, y, 5 + 3 * Math.sin(t * Math.PI), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = '#fff';
+  ctx.font = '600 32px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, 210, place ? 228 : 49, 380);
+  ctx.restore();
 }
 
 export function createRenderer(canvas, shots, images, title, brand) {
@@ -107,6 +149,22 @@ export function createRenderer(canvas, shots, images, title, brand) {
       }
     } else {
       draw(i, time);
+    }
+    if (shots[i].guide) drawGuide(ctx, shots[i].guide, time - start, shots[i].end - time);
+    if (shots[i].recap && time > duration - 1.65) {
+      const size = Math.min(w, h) * 0.044;
+      ctx.save();
+      ctx.globalAlpha = smooth(clamp((time - duration + 1.65) / 0.45));
+      const shade = ctx.createLinearGradient(0, h * 0.55, 0, h);
+      shade.addColorStop(0, 'transparent');
+      shade.addColorStop(1, 'rgba(0,0,0,0.78)');
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#fff';
+      ctx.font = '600 ' + size + 'px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(shots[i].recap, w / 2, h * 0.85, w * 0.88);
+      ctx.restore();
     }
     if (title && time < 1.65) {
       ctx.save();
