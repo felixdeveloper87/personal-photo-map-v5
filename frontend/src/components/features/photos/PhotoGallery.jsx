@@ -568,12 +568,13 @@ const PhotoGallery = memo(function PhotoGallery({
                   <HStack
                     position="absolute" bottom={0} left={0} right={0} spacing={1}
                     pointerEvents="none" align="baseline"
-                    bg="linear-gradient(transparent, rgba(5,7,11,0.85))"
-                    px={{ base: 1.5, sm: 2, md: 3 }} pb={{ base: 1.5, md: 3 }} pt={5}
-                    fontSize={{ base: 'xs', md: 'sm' }} fontWeight="600" lineHeight="short"
+                    bg="linear-gradient(transparent, rgba(5,7,11,0.5))"
+                    px={{ base: 1.5, sm: 2, md: 3 }} pb={{ base: 1.5, md: 3 }} pt={4}
+                    fontSize={{ base: '10px', md: 'xs' }} fontWeight="400" lineHeight="short"
+                    color="rgba(236,231,220,0.85)" textShadow="0 1px 2px rgba(0,0,0,0.6)"
                   >
-                    <Text color={atlas.text} isTruncated>{countryName}</Text>
-                    {image.year && <Text color={atlas.primary} flexShrink={0}>{image.year}</Text>}
+                    <Text isTruncated>{countryName}</Text>
+                    {image.year && <Text flexShrink={0}>{image.year}</Text>}
                   </HStack>
                 </Box>
               </motion.div>

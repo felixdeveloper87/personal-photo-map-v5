@@ -151,11 +151,11 @@ const FullImageModal = memo(function FullImageModal({
                 ml="max(12px, env(safe-area-inset-left))"
                 mb="calc(16px + env(safe-area-inset-bottom))"
                 maxW={{ base: 'calc(100% - 180px)', md: 'calc(100% - 210px)' }}
-                px={3} py={2} borderRadius="full" spacing={1.5}
-                fontSize={{ base: 'sm', md: 'md' }} fontWeight="600" {...GLASS}
+                spacing={1.5} fontSize={{ base: 'xs', md: 'sm' }} fontWeight="400"
+                color="rgba(236,231,220,0.8)" textShadow="0 1px 3px rgba(0,0,0,0.75)"
               >
                 {countryName && <Text isTruncated>{countryName}</Text>}
-                {year && <Text flexShrink={0} color={color.primary}>{year}</Text>}
+                {year && <Text flexShrink={0}>{year}</Text>}
               </HStack>
             )}
           </Center>
