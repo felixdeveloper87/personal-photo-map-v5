@@ -567,7 +567,7 @@ const PhotoGallery = memo(function PhotoGallery({
 
                   <Box
                     position="absolute" bottom={0} left={0} right={0} pointerEvents="none"
-                    bg="linear-gradient(transparent, rgba(5,7,11,0.6) 45%, rgba(5,7,11,0.78))"
+                    bg="linear-gradient(transparent, rgba(5,7,11,0.28) 50%, rgba(5,7,11,0.5))"
                     px={{ base: 1.5, sm: 2, md: 3 }} pb={{ base: 1.5, md: 3 }} pt={6}
                   >
                     <PhotoWatermark countryName={countryName} year={image.year} />

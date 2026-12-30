@@ -151,11 +151,11 @@ const FullImageModal = memo(function FullImageModal({
                 left={`max(0px, 50% - ${50 * scale * aspectRatio}dvh)`}
                 right={`max(0px, 50% - ${50 * scale * aspectRatio}dvh)`}
                 bottom={`max(0px, 50% - ${50 * scale / aspectRatio}vw)`}
-                pt={{ base: 14, md: 20 }}
+                pt={{ base: 10, md: 14 }}
                 pb="calc(18px + env(safe-area-inset-bottom))"
                 pl="max(16px, env(safe-area-inset-left))"
                 pr={{ base: '180px', md: '210px' }}
-                bg="linear-gradient(transparent, rgba(5,7,11,0.45) 55%, rgba(5,7,11,0.7))"
+                bg="linear-gradient(transparent, rgba(5,7,11,0.24) 55%, rgba(5,7,11,0.45))"
               >
                 <PhotoWatermark countryName={countryName} year={year} size="lg" aria-live="polite" />
               </Box>
