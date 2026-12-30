@@ -3,6 +3,7 @@ package com.personalphotomap.model;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonRawValue;
 
 /**
  * Entity representing cached country information.
@@ -24,6 +25,12 @@ public class CountryInfo {
     private String currencyName;
     private Long population;
     private String nativeName;
+
+    // Descrição, idiomas, moedas, código telefônico, direção, unidades e fronteiras (RestCountries).
+    // Guardado como JSON e devolvido como objeto na resposta da API.
+    @Column(columnDefinition = "TEXT")
+    @JsonRawValue
+    private String travelFacts;
     
     // ========== COORDENADAS ==========
     private Double latitude;
@@ -248,6 +255,14 @@ public class CountryInfo {
     
     public void setNativeName(String nativeName) {
         this.nativeName = nativeName;
+    }
+
+    public String getTravelFacts() {
+        return travelFacts;
+    }
+
+    public void setTravelFacts(String travelFacts) {
+        this.travelFacts = travelFacts;
     }
     
     public Double getLatitude() {

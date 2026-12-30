@@ -147,7 +147,7 @@ const CountryDetails = () => {
         />
 
         <Box mt={{ base: 6, md: 8 }}>
-          <PhotoManager countryId={countryId} onUploadSuccess={handleUploadSuccess} />
+          <PhotoManager key={countryId} countryId={countryId} onUploadSuccess={handleUploadSuccess} />
         </Box>
       </Box>
     </Box>

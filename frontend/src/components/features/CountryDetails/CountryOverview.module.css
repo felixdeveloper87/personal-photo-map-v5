@@ -93,6 +93,15 @@
 .subtitle strong { font-weight: 600; }
 .subtitle span { min-width: 0; }
 
+.description {
+  max-width: 60ch;
+  margin-top: 0.75rem;
+  color: var(--soft);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
 .links {
   display: flex;
   justify-content: center;
@@ -136,7 +145,6 @@
   font-size: clamp(0.9375rem, 1.55cqw, 1.125rem);
   line-height: 1.35;
   font-weight: 500;
-  font-variant-numeric: tabular-nums;
 }
 
 .facts button {
@@ -151,6 +159,63 @@
 
 .facts button svg { color: var(--accent); flex: none; }
 .facts button:hover { color: var(--accent); }
+
+.travel {
+  border-top: 1px solid var(--rule);
+  padding-block: 1.2rem;
+  display: grid;
+  gap: 1.2rem;
+}
+
+.travel h2 {
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+
+.essentials {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 2rem;
+  font-size: 0.875rem;
+}
+
+.essentials > div { display: flex; gap: 0.45rem; }
+.essentials dt { color: var(--soft); }
+.essentials dd { margin: 0; font-weight: 500; }
+
+.neighborsHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.75rem;
+  margin-bottom: 0.65rem;
+}
+
+.neighborsHeading p { color: var(--soft); font-size: 0.875rem; }
+
+.neighbors {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.neighbors a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  font-size: 0.875rem;
+}
+
+.neighbors a:hover { border-color: var(--accent); }
+.neighbors a.visited { border-color: var(--accent); }
+.neighbors svg { color: var(--accent); flex: none; }
+.neighborFlag { width: 1.6rem; height: 1rem; flex: none; }
 
 @container (max-width: 21rem) {
   .navigation { grid-template-columns: 3.5rem minmax(0, 1fr) 3.5rem; }

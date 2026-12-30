@@ -919,7 +919,9 @@ public class CountryInfoService {
             CountryInfo info = cached.get();
             if (hasBasicInfo(info)
                     && info.getBasicInfoExpiresAt() != null
-                    && info.getBasicInfoExpiresAt().isAfter(now)) {
+                    && info.getBasicInfoExpiresAt().isAfter(now)
+                    // Linhas salvas antes de existir travelFacts são completadas na próxima visita
+                    && (info.getTravelFacts() != null || !shouldAttemptOptionalFetch(upperCountryId, "travelFacts"))) {
                 logger.info("Returning basic country info from cache for: {}", upperCountryId);
                 return info;
             }
@@ -1311,6 +1313,57 @@ public class CountryInfoService {
         } catch (Exception e) {
             logger.error("Error extracting basic info: {}", e.getMessage(), e);
         }
+
+        try {
+            info.setTravelFacts(objectMapper.writeValueAsString(buildTravelFacts(countryData)));
+        } catch (Exception e) {
+            logger.error("Error extracting travel facts: {}", e.getMessage(), e);
+        }
+    }
+
+    /**
+     * Picks the RestCountries fields shown on the country page beyond the basic columns.
+     * Borders are ISO alpha-3 codes, as sent by the API.
+     */
+    private Map<String, Object> buildTravelFacts(Map<String, Object> countryData) {
+        Map<String, Object> facts = new LinkedHashMap<>();
+        facts.put("description", nestedValue(countryData, "descriptions", "short"));
+        facts.put("languages", listOfMaps(countryData.get("languages")).stream()
+            .map(language -> language.get("name"))
+            .filter(Objects::nonNull)
+            .toList());
+        facts.put("currencies", listOfMaps(countryData.get("currencies")).stream()
+            .map(currency -> {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("code", currency.get("code"));
+                item.put("name", currency.get("name"));
+                return item;
+            })
+            .toList());
+        facts.put("callingCodes", countryData.get("calling_codes"));
+        facts.put("drivingSide", nestedValue(countryData, "cars", "driving_side"));
+        facts.put("measurementSystem", nestedValue(countryData, "units", "measurement_system"));
+        facts.put("temperatureScale", nestedValue(countryData, "units", "temperature_scale"));
+        facts.put("schengen", nestedValue(countryData, "memberships", "schengen"));
+        facts.put("eurozone", nestedValue(countryData, "memberships", "eurozone"));
+        facts.put("borders", countryData.get("borders"));
+        return facts;
+    }
+
+    private static Object nestedValue(Map<String, Object> source, String parent, String key) {
+        return source.get(parent) instanceof Map<?, ?> nested ? nested.get(key) : null;
+    }
+
+    private static List<Map<?, ?>> listOfMaps(Object value) {
+        List<Map<?, ?>> maps = new ArrayList<>();
+        if (value instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> map) {
+                    maps.add(map);
+                }
+            }
+        }
+        return maps;
     }
 
     /**

@@ -29,6 +29,7 @@ export const fetchCountryData = async (countryId) => {
         nativeName: backendData.nativeName || countryId.toUpperCase(),
         latitude: backendData.latitude || null,
         longitude: backendData.longitude || null,
+        travelFacts: backendData.travelFacts || null,
       };
     } else {
       console.warn(`⚠️ [CountryData] Backend retornou status ${backendResponse.status}. Tentando GeoDB...`);

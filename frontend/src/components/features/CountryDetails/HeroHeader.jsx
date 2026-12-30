@@ -6,6 +6,8 @@ import countries from 'i18n-iso-countries';
 import { HiArrowsRightLeft, HiChartBar } from 'react-icons/hi2';
 import EnhancedFlag from './EnhancedFlag';
 import LiveClock from './LiveClock';
+import TravelFacts from './TravelFacts';
+import { formatCurrencies, summarizeList } from './countryFacts.js';
 import BaseModal from '../../modals/BaseModal';
 import IndicatorsModal from './IndicatorsModal';
 import { color, font } from '../../../design/tokens';
@@ -32,14 +34,18 @@ export default function HeroHeader({
   const name = countries.getName(code, 'en') || code;
   const location = coordinates(countryInfo);
   const capital = available(countryInfo.capital) ? countryInfo.capital : null;
-  const currency = available(countryInfo.currency) && (
+  const facts = countryInfo.travelFacts;
+  const currency = formatCurrencies(facts?.currencies) || (available(countryInfo.currency) && (
     available(countryInfo.currencyName) && countryInfo.currencyName !== 'Unknown Currency'
       ? countryInfo.currencyName + ' (' + countryInfo.currency + ')'
       : countryInfo.currency
-  );
+  ));
+  const languages = facts?.languages ?? [];
   const temperature = weatherData?.temperature;
   const metrics = [
-    { label: 'Language', value: countryInfo.officialLanguage },
+    { label: languages.length > 1 ? 'Languages' : 'Language',
+      value: summarizeList(languages) || countryInfo.officialLanguage,
+      hint: languages.length > 3 ? languages.join(', ') : null },
     { label: 'Population', value: countryInfo.population ? compact.format(countryInfo.population) : null,
       hint: countryInfo.population ? Number(countryInfo.population).toLocaleString('en-US') + ' people' : null },
     { label: capital ? 'Now in ' + capital : 'Temperature',
@@ -92,6 +98,7 @@ export default function HeroHeader({
                 {capital && <span>Capital <strong>{capital}</strong></span>}
                 {currency && <span>{currency}</span>}
               </div>
+              {facts?.description && <p className={styles.description}>{facts.description}</p>}
             </div>
             <nav className={styles.links} aria-label="Travel and country data">
               <a href={'https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights to ' + name)}
@@ -117,6 +124,7 @@ export default function HeroHeader({
               </div>
             ))}
           </dl>
+          {facts && <TravelFacts facts={facts} />}
         </div>
       </Collapse>
 
@@ -137,6 +145,7 @@ HeroHeader.propTypes = {
     officialLanguage: PropTypes.string, population: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     latitude: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     longitude: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+    travelFacts: PropTypes.object,
   }).isRequired,
   weatherData: PropTypes.shape({ temperature: PropTypes.number, description: PropTypes.string, timezone: PropTypes.number }),
   exchange: PropTypes.shape({ label: PropTypes.string }),
