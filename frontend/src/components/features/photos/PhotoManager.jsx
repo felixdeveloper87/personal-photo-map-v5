@@ -642,6 +642,7 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
       {!(selectedYear || selectedAlbum || showAllSelected) && allImages.length > 0 && (
         <Flex mt={4} justify="center">
           <VideoGeneratorButton
+            selectedIds={selectedImageIds}
             images={allImages}
             context="country"
             contextName={countryId}
@@ -655,6 +656,7 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
           {/* Botão de vídeo para ano selecionado */}
           {selectedYear && (
             <VideoGeneratorButton
+              selectedIds={selectedImageIds}
               images={images}
               context="year"
               contextName={countryId}
@@ -665,6 +667,7 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
           {/* Botão de vídeo para álbum selecionado */}
           {selectedAlbum && (
             <VideoGeneratorButton
+              selectedIds={selectedImageIds}
               images={images}
               context="album"
               contextName={countryId}
@@ -689,7 +692,8 @@ const PhotoManager = ({ countryId, onUploadSuccess }) => {
       {showAllSelected && (
         <Flex mt={2} justify="center" gap={3}>
           <VideoGeneratorButton
-            images={allImages}
+            selectedIds={selectedImageIds}
+            images={images}
             context="country"
             contextName={countryId}
           />

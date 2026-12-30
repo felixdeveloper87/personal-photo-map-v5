@@ -10,9 +10,13 @@ Abra http://localhost:5173, entre na sua conta e clique em **Generate video** nu
 
 O ícone e o nome PhotoMap ficam no canto superior direito na prévia e no vídeo exportado. Em **Add audio**, escolha uma faixa e ajuste **Music starts at** para pular a introdução. Use as setas do teclado para ajustar em décimos de segundo ou **Reset** para voltar a zero. O último segundo fica reservado para reprodução. Se faltar música, a repetição começa no ponto escolhido. A análise de ritmo considera apenas o trecho restante.
 
+## Fotos do vídeo
+
+O editor abre com as fotos marcadas na galeria quando houver uma seleção. Caso contrário, começa em **Highlights**. **All photos** inclui todas as fotos disponíveis no ano, país, álbum ou linha do tempo abertos. Em **Choose photos**, filtre por ano ou país, selecione as miniaturas e confirme a quantidade no botão **Use**. **Select visible** adiciona o grupo filtrado à seleção. **Clear all** limpa a seleção inteira e **Cancel** mantém a montagem anterior. A seleção manual e a opção de usar todas as fotos preservam imagens semelhantes e não têm o limite de destaques.
+
 ## Travel Guide
 
-O estilo inicial mostra o país e o ano na abertura de cada etapa. A linha entre países usa os pontos de referência do mapa local, por isso é ilustrativa. A contagem final considera as fotos incluídas no vídeo. Selecione **Include all** para manter toda a seleção. Em **9:16 Reel** e **16:9 Wide**, **Export in 4K** aumenta a resolução de saída. A IA gera clipes menores, ampliados no vídeo final.
+O estilo inicial mostra o país e o ano na abertura de cada etapa. A linha entre países usa os pontos de referência do mapa local, por isso é ilustrativa. A contagem final considera as fotos incluídas no vídeo. Em **9:16 Reel** e **16:9 Wide**, **Export in 4K** aumenta a resolução de saída. A IA gera clipes menores, ampliados no vídeo final.
 
 Se atualizar `src/data/map/countries.json`, regenere os contornos simplificados com `node frontend/src/components/features/videos/utils/buildAtlas.mjs` na raiz do projeto.
 
@@ -34,7 +38,7 @@ Para instalar em outro PC com NVIDIA, use o [ComfyUI portátil](https://github.c
 
 ## Fluxo de edição
 
-- `hooks/usePhotoAnalysis.js` inicia um worker por análise e o encerra ao sair do editor. Com mais de 300 fotos, a seleção padrão analisa uma amostra cronológica de 300. **Include all** desativa tanto a amostragem quanto a seleção. **Skip** mantém a montagem básica.
+- `hooks/usePhotoAnalysis.js` inicia um worker por análise e o encerra ao sair do editor. Com mais de 300 fotos, **Highlights** analisa uma amostra cronológica de 300. **All photos** e a seleção manual desativam a amostragem. **Skip** mantém a montagem básica.
 - `utils/vision.worker.js` lê duas fotos por vez das URLs já cadastradas no PhotoMap. O navegador baixa os arquivos originais e reduz cada um para até 384 pixels no lado maior. A análise usa as cópias menores. Não há envio de imagens ou áudio a uma API de IA.
 - `utils/photoAnalysis.js` mede exposição, detalhes, distribuição de cores e foco visual. A comparação de cenas combina a semelhança dos vetores normalizados com a disposição das cores. O resultado fica na memória da sessão do editor.
 - `utils/reel.js` seleciona até 24 destaques, privilegia imagens de abertura e encerramento dentro do mesmo dia e capítulo e adapta a duração conforme o estilo, a energia e as mudanças de ano ou país. A data usa o ano da coleção e o nome do arquivo quando disponível.

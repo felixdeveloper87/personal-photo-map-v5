@@ -4,11 +4,13 @@ import PropTypes from 'prop-types';
  */
 
 import { useState, useContext, useMemo } from 'react';
-import { Box, HStack, Text, VStack, useToast } from '@chakra-ui/react';
+import { Box, Button, HStack, SimpleGrid, Text, VStack, useToast } from '@chakra-ui/react';
 import { HiArrowDownTray, HiFilm, HiStop } from 'react-icons/hi2';
 import { AuthContext } from '../../../../context/AuthContext';
 import { useVideoGenerator } from '../hooks/useVideoGenerator';
 import VideoSettings from './VideoSettings';
+import VideoPhotoPicker from './VideoPhotoPicker';
+import { initialSelection, videoPhotos } from '../utils/videoSelection';
 import LivingPhotos from './LivingPhotos';
 import ModalButton from '../../../modals/ModalButton';
 import { ModalActions, ModalNotice, Panel, ToneBadge, ToneProgress } from '../../../modals/ModalKit';
@@ -18,7 +20,7 @@ import { analyzeAudio, audioAt } from '../../../../services/video/audioProcessor
 import { planEdit } from '../utils/reel';
 import { usePhotoAnalysis } from '../hooks/usePhotoAnalysis';
 
-const TimelineVideoGenerator = ({ images, onClose }) => {
+const TimelineVideoGenerator = ({ images, onClose, selectedIds }) => {
   const toast = useToast();
   const { isLoggedIn } = useContext(AuthContext);
 
@@ -37,14 +39,18 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
     stopGeneration,
   } = useVideoGenerator();
 
-  const [settings, setSettings] = useState({ style: 'travel', resolution: 'stories-hd', all: false, title: '' });
+  const [settings, setSettings] = useState({ style: 'travel', resolution: 'stories-hd', title: '' });
+  const [selection, setSelection] = useState(() => initialSelection(images, selectedIds));
+  const [picking, setPicking] = useState(false);
+  const chosen = useMemo(() => videoPhotos(images, selection), [images, selection]);
+  const highlights = selection === 'highlights';
   const [audio, setAudio] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [clips, setClips] = useState(() => new Map());
   const [drafts, setDrafts] = useState(() => new Map());
   const [animating, setAnimating] = useState(false);
   const { photos, pending, progress: checked, total, notice, skipAnalysis } =
-    usePhotoAnalysis(images, settings.all, isLoggedIn);
+    usePhotoAnalysis(chosen, !highlights, isLoggedIn);
   const shots = useMemo(() => planEdit(photos, settings.style, audio, settings.title.trim(), clips),
     [photos, settings.style, audio, settings.title, clips]);
   const seconds = Math.round(shots.at(-1)?.end || 0);
@@ -74,6 +80,12 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
 
   const isBusy = isGenerating || isConverting;
 
+  if (picking) {
+    return <VideoPhotoPicker images={images} initial={highlights ? [] : chosen}
+      onCancel={() => setPicking(false)}
+      onApply={keys => { setSelection(keys); setPicking(false); }} />;
+  }
+
   return (
     <Panel p={0} display="flex" flexDirection="column" h="100%" overflow="hidden">
       {/* Scrollable content */}
@@ -85,6 +97,27 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
               {shots.length} {shots.length === 1 ? 'photo' : 'photos'} · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')}
             </Text>
           </HStack>
+          {!isBusy && !videoUrl && (
+            <Box>
+              <SimpleGrid columns={3} gap={2}>
+                {[
+                  ['highlights', 'Highlights'],
+                  ['all', 'All photos (' + images.length + ')'],
+                  ['manual', selection instanceof Set ? 'Edit selection' : 'Choose photos'],
+                ].map(([id, label]) => {
+                  const active = id === 'manual' ? selection instanceof Set : selection === id;
+                  return <Button key={id} size="sm" variant="outline" px={1} h="auto" minH={9} whiteSpace="normal"
+                    color={active ? color.primary : color.textSoft} borderColor={active ? color.primary : color.hairlineMid}
+                    aria-pressed={active} isDisabled={animating}
+                    onClick={() => id === 'manual' ? setPicking(true) : setSelection(id)}>{label}</Button>;
+                })}
+              </SimpleGrid>
+              <Text mt={2} fontSize="xs" color={color.textSoft}>
+                {highlights ? 'Automatic highlights · Similar photos may be skipped.'
+                  : 'Every selected photo will appear in chronological order.'}
+              </Text>
+            </Box>
+          )}
           {pending && (
             <Box aria-live="polite">
               <HStack justify="space-between" mb={2}>
@@ -96,8 +129,8 @@ const TimelineVideoGenerator = ({ images, onClose }) => {
           )}
           {!pending && notice && <Text fontSize="xs" color={color.textSoft}>{notice}</Text>}
           {!isBusy && !videoUrl && (
-            <VideoSettings shots={shots} count={images.length} settings={settings} onChange={setSettings}
-              audio={audio} onAudio={changeAudio} analyzing={analyzing} animating={animating}
+            <VideoSettings shots={shots} settings={settings} onChange={setSettings}
+              audio={audio} onAudio={changeAudio} analyzing={analyzing}
               onStartChange={seconds => setAudio(audioAt(audio, seconds))} />
           )}
 
@@ -220,5 +253,6 @@ export default TimelineVideoGenerator;
 
 TimelineVideoGenerator.propTypes = {
   images: PropTypes.array.isRequired,
+  selectedIds: PropTypes.array,
   onClose: PropTypes.func,
 };

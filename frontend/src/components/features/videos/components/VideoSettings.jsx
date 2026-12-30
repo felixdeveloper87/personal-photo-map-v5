@@ -4,7 +4,6 @@ import { Box, Button, Checkbox, Flex, HStack, Input, SimpleGrid, Slider, SliderF
 import { color, radius, type } from '../../../../design/tokens';
 import { audioSource, latestStart, loopDuration } from '../../../../services/video/audioProcessor';
 import { loadVideoBrand } from '../utils/videoBrand';
-import { candidateLimit } from '../hooks/usePhotoAnalysis';
 import { createRenderer, styles } from '../utils/reel';
 import { loadImage, getResolutionSettings } from '../utils/videoUtils';
 import { playback } from '../utils/clipPlayback';
@@ -111,7 +110,7 @@ function timestamp(seconds) {
   return Math.floor(tenths / 600) + ':' + ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
 }
 
-export default function VideoSettings({ shots, count, settings, onChange, audio, onAudio, analyzing, animating, onStartChange }) {
+export default function VideoSettings({ shots, settings, onChange, audio, onAudio, analyzing, onStartChange }) {
   const start = audio?.startTime;
   const maxStart = audio ? latestStart(audio.buffer) : 0;
   const update = patch => onChange({ ...settings, ...patch });
@@ -154,14 +153,6 @@ export default function VideoSettings({ shots, count, settings, onChange, audio,
               Export in 4K
             </Checkbox>
             {ultra && <Text fontSize="xs" color={color.textSoft}>Larger file. AI clips are upscaled during export.</Text>}
-          </Box>
-        )}
-        {(count > shots.length || settings.all) && (
-          <Box>
-            <Checkbox size="sm" isDisabled={animating} isChecked={settings.all} onChange={e => update({ all: e.target.checked })}>
-              Include all {count} photos
-            </Checkbox>
-            {!settings.all && <Text fontSize="xs" color={color.textSoft}>Selected {shots.length} {shots.length === 1 ? 'highlight' : 'highlights'} from {Math.min(count, candidateLimit)} photos.</Text>}
           </Box>
         )}
         <Input placeholder="Opening title (optional)" aria-label="Opening title" size="sm" maxLength={44}
@@ -219,14 +210,12 @@ Preview.propTypes = {
 
 VideoSettings.propTypes = {
   shots: PropTypes.array.isRequired,
-  count: PropTypes.number.isRequired,
   settings: PropTypes.shape({
-    resolution: PropTypes.string, title: PropTypes.string, style: PropTypes.string, all: PropTypes.bool,
+    resolution: PropTypes.string, title: PropTypes.string, style: PropTypes.string,
   }).isRequired,
   onChange: PropTypes.func.isRequired,
   audio: PropTypes.shape({ name: PropTypes.string, bpm: PropTypes.number, startTime: PropTypes.number, buffer: PropTypes.shape({ duration: PropTypes.number }) }),
   onStartChange: PropTypes.func.isRequired,
   onAudio: PropTypes.func.isRequired,
   analyzing: PropTypes.bool.isRequired,
-  animating: PropTypes.bool,
 };

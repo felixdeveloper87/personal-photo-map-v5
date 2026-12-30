@@ -23,6 +23,7 @@ const VideoGeneratorButton = ({
   context = 'country', 
   contextName = '', 
   contextYear = null,
+  selectedIds,
   contextAlbum = null,
   isDisabled = false 
 }) => {
@@ -49,6 +50,7 @@ const VideoGeneratorButton = ({
 
   // Verifica se pode gerar vídeo
   const canGenerateVideo = images.length >= 2; // Mínimo 2 fotos para vídeo
+  const count = selectedIds?.length || images.length;
 
   if (isDisabled || !canGenerateVideo) {
     return null;
@@ -65,7 +67,7 @@ const VideoGeneratorButton = ({
         onMouseLeave={() => setIsHovered(false)}
         onClick={onOpen}
         isDisabled={!canGenerateVideo}
-        aria-label={`Generate video from ${images.length} photos`}
+        aria-label={`Generate video from ${count} ${count === 1 ? 'photo' : 'photos'}`}
       >
         <HStack spacing={2}>
           <Icon as={isHovered ? FaPlay : FaVideo} color={color.primary} />
@@ -73,7 +75,7 @@ const VideoGeneratorButton = ({
             Generate video
           </Text>
           <ToneBadge tone="brand" display={{ base: 'none', sm: 'inline-flex' }} px={2} py={0.5}>
-            {images.length}
+            {count}
           </ToneBadge>
         </HStack>
       </ModalButton>
@@ -88,7 +90,7 @@ const VideoGeneratorButton = ({
         size={{ base: 'full', sm: '2xl', md: '4xl', xl: '6xl' }}
         maxHeight="90vh"
       >
-        <TimelineVideoGeneratorRefactored images={images} onClose={onClose} />
+        <TimelineVideoGeneratorRefactored images={images} selectedIds={selectedIds} onClose={onClose} />
       </BaseModal>
     </>
   );
@@ -98,6 +100,7 @@ export default VideoGeneratorButton;
 
 VideoGeneratorButton.propTypes = {
   images: PropTypes.array,
+  selectedIds: PropTypes.array,
   context: PropTypes.string,
   contextName: PropTypes.string,
   contextYear: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
